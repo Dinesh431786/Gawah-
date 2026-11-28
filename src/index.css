@@ -1,0 +1,52 @@
+@import url("https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&family=Rozha+One&display=swap");
+@import "tailwindcss";
+
+@theme {
+  --color-cement: #dedcd7;
+  --color-cement-deep: #c9c6bf;
+  --color-slip: #fbfaf7;
+  --color-ink: #1d2125;
+  --color-ink-soft: #565b62;
+  --color-rule: #bdb9b1;
+  --color-hivis: #ffcb05;
+  --color-stamp: #4b3a9c;
+  --color-due: #c0341b;
+  --color-due-soft: #f7e3de;
+  --color-ok: #2f6b3a;
+  --font-display: "Rozha One", "Nirmala UI", serif;
+  --font-sans: "Mukta", "Nirmala UI", "Noto Sans Devanagari", system-ui, sans-serif;
+}
+
+body {
+  @apply bg-cement text-ink font-sans text-[17px] leading-snug;
+  background-image:
+    radial-gradient(rgb(29 33 37 / 0.07) 1px, transparent 1.3px),
+    radial-gradient(rgb(255 255 255 / 0.4) 1px, transparent 1.3px);
+  background-size: 7px 7px, 11px 11px;
+  background-position: 0 0, 3px 5px;
+}
+
+:focus-visible { outline: 3px solid var(--color-stamp); outline-offset: 3px; }
+
+.hazard { background: repeating-linear-gradient(-45deg, var(--color-ink) 0 14px, var(--color-hivis) 14px 28px); }
+.hazard-live { animation: hazard 1s linear infinite; }
+@keyframes hazard { to { background-position: 39.6px 0; } }
+
+.orb-speak { animation: speak 0.9s ease-in-out infinite; }
+@keyframes speak { 50% { transform: scale(1.06); } }
+
+.stamp { transform: rotate(-4deg); mix-blend-mode: multiply; }
+.stamp-in { animation: thunk 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+@keyframes thunk {
+  from { opacity: 0; transform: rotate(-14deg) scale(1.8); }
+  to { opacity: 1; transform: rotate(-4deg) scale(1); }
+}
+
+@media print {
+  body { background: #fff; }
+  .no-print { display: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
