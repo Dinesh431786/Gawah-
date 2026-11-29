@@ -144,7 +144,7 @@ export function Home(props: Props) {
     }
     if (name === "ask_thekedar") {
       addDoc({ kind: "whatsapp", url: await p.onThekedarLink() });
-      return { link_ready: true, tell_worker: "press the green WhatsApp button on screen" };
+      return { link_ready: true, sent: false, tell_worker: "the account is ready but not sent yet; press the green WhatsApp button on screen to send it" };
     }
     if (name === "show_helpline") {
       addDoc({ kind: "helpline" });
