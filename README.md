@@ -118,9 +118,9 @@ Copy `.env.example` to `.env` and fill in what you need. Every variable is optio
 | `AZURE_SPEECH_KEY` | Key of your Azure AI Foundry / Speech resource |
 | `AZURE_VOICELIVE_ENDPOINT` | Foundry resource endpoint, e.g. `https://<name>.services.ai.azure.com` — enables voice-to-voice |
 | `AZURE_VOICELIVE_MODEL` | Conversation model (default `gpt-4.1`) |
-| `AZURE_VOICELIVE_VOICE` | Hindi voice (default `hi-IN-Arjun:MAI-Voice-2-Flash`) |
+| `AZURE_VOICELIVE_VOICE` | Hindi voice (default `hi-IN-KunalNeural`) |
 | `AZURE_VOICELIVE_STT` | Speech recognition model inside Voice Live (default `mai-transcribe-2`) |
-| `AZURE_SPEECH_REGION` | Enables the one-shot fallback (MAI-Transcribe-2 + MAI-Voice) when Voice Live is not set |
+| `AZURE_SPEECH_REGION` | Enables the one-shot fallback (MAI-Transcribe-2 + Azure voice) when Voice Live is not set |
 | `AZURE_SPEECH_ENDPOINT` | Custom endpoint for the one-shot fallback (default derived from the region) |
 | `AZURE_STT_MODEL` | One-shot transcription model (default `MAI-Transcribe-2`) |
 | `AZURE_TTS_VOICE_HI` / `AZURE_TTS_VOICE_EN` | One-shot Hindi / English voices |
@@ -187,7 +187,7 @@ npm run build
 
 | Service | Used for | If it becomes costly or unavailable |
 |---|---|---|
-| Azure Voice Live (gpt-4.1, MAI-Transcribe-2, MAI voices) | Voice conversation and form filling | Falls back to browser speech; records, PDFs and forms keep working |
+| Azure Voice Live (gpt-4.1, MAI-Transcribe-2, Azure neural Hindi voice) | Voice conversation and form filling | Falls back to browser speech; records, PDFs and forms keep working |
 | Browser Web Speech API | Keyless speech recognition and read-aloud | Text input with sample sentences |
 | India Labourline (1800-833-9020) | Free mediation for unpaid wages | Complaint form also addresses the Labour Department |
 

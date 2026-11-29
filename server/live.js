@@ -20,7 +20,7 @@ export function liveConfig(env) {
   return {
     key,
     url: `wss://${host}/voice-live/realtime?api-version=${API_VERSION}&model=${model}`,
-    voice: env.AZURE_VOICELIVE_VOICE || "hi-IN-Arjun:MAI-Voice-2-Flash",
+    voice: env.AZURE_VOICELIVE_VOICE || "hi-IN-KunalNeural",
     transcription: listener(env),
   };
 }
@@ -83,7 +83,7 @@ const TOOLS = [
 function instructions({ name, site, today, lang }) {
   const speak = lang === "en"
     ? "Speak only short, simple Indian English."
-    : "Speak only short, simple Hindi, and write every reply in Devanagari script (देवनागरी), never in Roman letters. Common words like साइट or शटरिंग are fine in Devanagari. Write amounts and hours as plain digits without commas (31600, not 31,600) and say रुपये instead of the ₹ sign. End every sentence with । or ? and never use the . character or ... because the voice reads them aloud as 'dot'. If the worker speaks English, reply in simple English.";
+    : "Speak only short, simple Hindi, and write every reply in Devanagari script (देवनागरी), never in Roman letters. Common words like साइट or शटरिंग are fine in Devanagari. Write amounts and hours as plain digits without commas (31600, not 31,600) and say रुपये instead of the ₹ sign. Never write । or . or ... anywhere, because the voice reads them aloud as 'dot'. Join sentences with a comma, end questions with ?, and a polite जी can close a statement. If the worker speaks English, reply in simple English.";
   return `You are Gawah, a voice assistant that helps a daily-wage construction worker in India record one day's work and wages. ${speak} The worker may not read, so everything happens by voice.
 Worker: ${name || "unknown"}. Usual site: ${site || "unknown"}. Today: ${today || "today"}.
 Collect: type of work, site, hours worked, rupees agreed for the day, rupees received (0 if nothing).
@@ -128,7 +128,10 @@ function relay(browser, cfg, params) {
     queued.splice(0).forEach((m) => azure.send(m));
   });
   azure.on("message", (data) => browser.readyState === WebSocket.OPEN && browser.send(data.toString()));
-  azure.on("close", () => browser.close());
+  azure.on("close", (code, reason) => {
+    if (browser.readyState === WebSocket.OPEN) console.warn("[gawah] voice live ended the session:", code, reason.toString());
+    browser.close();
+  });
   azure.on("error", (err) => {
     console.error("[gawah] voice live:", err.message);
     browser.close(1011, "voice live failed");
@@ -141,7 +144,10 @@ function relay(browser, cfg, params) {
     if (azure.readyState === WebSocket.OPEN) azure.send(text);
     else queued.push(text);
   });
-  browser.on("close", () => azure.close());
+  browser.on("close", (code) => {
+    if (code !== 1000 && code !== 1005) console.warn("[gawah] app connection dropped:", code);
+    azure.close();
+  });
 }
 
 export function attachLive(httpServer, env) {

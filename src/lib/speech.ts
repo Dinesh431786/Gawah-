@@ -25,7 +25,7 @@ const status = () =>
     .catch(() => ({ azure: false, live: false })));
 
 let azure: Promise<boolean> | null = null;
-/** True when the server has an Azure key (MAI-Transcribe + MAI-Voice); otherwise the browser's speech is used. */
+/** True when the server has an Azure key (MAI-Transcribe + Azure voice); otherwise the browser's speech is used. */
 export const azureReady = () => (azure ??= status().then((s) => s.azure));
 /** True when Azure Voice Live is configured for voice-to-voice conversation. */
 export const liveReady = () => status().then((s) => s.live);
@@ -118,7 +118,7 @@ function browserSay(text: string, lang: Lang): Promise<void> {
   });
 }
 
-/** Speaks text. Uses a MAI-Voice Hindi voice when available, else the browser voice. */
+/** Speaks text. Uses the Azure Hindi voice when available, else the browser voice. */
 export async function say(text: string, lang: Lang): Promise<void> {
   if (await azureReady()) {
     try {

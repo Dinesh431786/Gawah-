@@ -2,6 +2,8 @@ import { sha256 } from "./chain";
 import type { Lang } from "./i18n";
 
 const RATE = 24000;
+// Start a reply slightly late so small network delays don't chop words.
+const PREBUFFER = 0.25;
 
 export type LiveState = "connecting" | "listening" | "speaking" | "closed" | "error";
 
@@ -82,7 +84,7 @@ export async function startLive(params: { name: string; site: string; today: str
     const node = ctx.createBufferSource();
     node.buffer = buffer;
     node.connect(ctx.destination);
-    playAt = Math.max(playAt, ctx.currentTime);
+    if (playAt < ctx.currentTime) playAt = ctx.currentTime + PREBUFFER;
     node.start(playAt);
     playAt += buffer.duration;
     playing.add(node);

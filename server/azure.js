@@ -5,7 +5,7 @@ const PHRASES = [
   "ठेकेदार", "ढलाई", "चिनाई", "सरिया", "शटरिंग", "प्लास्टर", "खर्ची", "दिहाड़ी", "मजदूरी", "घंटे", "तय", "मिला",
   "बाकी", "साइट", "thekedar", "dhalai", "chinai", "kharchi", "dihadi", "ghante", "tay", "mila", "Green Mall",
 ];
-const VOICES = { hi: "hi-IN-Kavya:MAI-Voice-2.1-Flash", en: "en-IN-Priya:MAI-Voice-2.1-Flash" };
+const VOICES = { hi: "hi-IN-KunalNeural", en: "en-IN-Priya:MAI-Voice-2.1-Flash" };
 
 export function azureConfig(env) {
   const { AZURE_SPEECH_KEY: key, AZURE_SPEECH_REGION: region } = env;

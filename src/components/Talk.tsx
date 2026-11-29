@@ -1,4 +1,5 @@
 import { BadgeCheck, Check, Clock, FileCheck2, Hammer, HandCoins, Loader2, MessageCircle, Mic, Phone, PhoneOff, Volume2, Wallet, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { HELPLINE } from "../lib/helpline";
 import { rupees, WORK_LABEL, type Lang, type Strings } from "../lib/i18n";
 import type { LiveState } from "../lib/live";
@@ -33,6 +34,11 @@ export function Talk({ t, lang, workerName, site, view, onEnd }: Props) {
   const said = (who: "worker" | "gawah") => [...lines].reverse().find((l) => l.who === who)?.text;
   const sealed = pending !== null;
   const speaking = state === "speaking";
+  // Bring new buttons into view: workers may not know to scroll.
+  const docsRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (docs.length) docsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [docs.length]);
 
   const card = (Icon: typeof Clock, label: string, value: string | null) => (
     <div className={`grid gap-0.5 rounded-lg border-2 p-3 transition-colors ${value ? "border-ink bg-slip" : "border-dashed border-rule"}`}>
@@ -87,7 +93,7 @@ export function Talk({ t, lang, workerName, site, view, onEnd }: Props) {
         )}
 
         {docs.length > 0 && (
-          <ul className="grid gap-2">
+          <ul ref={docsRef} className="grid scroll-mb-24 gap-2">
             {docs.map((d, i) => (
               <li key={i}>
                 {d.kind === "helpline" ? (
