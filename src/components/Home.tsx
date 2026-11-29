@@ -1,13 +1,16 @@
-import { ArrowDown, CheckCircle2, Mic, Square } from "lucide-react";
+import { ArrowDown, CheckCircle2, MessageCircle, Mic, Phone, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { agentTurn, playReply, type AgentItem } from "../lib/agent";
 import { sha256, type Entry } from "../lib/chain";
+import { HELPLINE } from "../lib/helpline";
 import { LABOUR_CARD_DAYS, labourDays, totals } from "../lib/hisaab";
 import { rupees, SAMPLES, WORK_LABEL, type Lang, type Strings } from "../lib/i18n";
-import { startLive, type SaveArgs } from "../lib/live";
+import { detectIntent } from "../lib/intent";
+import { startLive, type LiveState, type SaveArgs } from "../lib/live";
 import type { ComplaintDetails } from "./ComplaintForm";
 import type { LabourCardDetails } from "./LabourCardForm";
 import { isoDay, parse, type WorkType } from "../lib/parse";
-import { azureReady, canListen, hear, liveReady } from "../lib/speech";
+import { agentReady, azureReady, canListen, hear, liveReady, say } from "../lib/speech";
 import type { Draft } from "./Confirm";
 import { Talk, type TalkView } from "./Talk";
 
@@ -62,6 +65,8 @@ export function Home(props: Props) {
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
   const [live, setLive] = useState(false);
+  const [agent, setAgent] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; href?: string; label?: string; icon?: "call" | "whatsapp" } | null>(null);
   const [voiceOk, setVoiceOk] = useState(canListen);
   const [view, setView] = useState<TalkView | null>(null);
   const session = useRef<{ stop: () => void } | null>(null);
@@ -71,8 +76,9 @@ export function Home(props: Props) {
   const labour = labourDays(mine);
 
   useEffect(() => {
-    Promise.all([azureReady(), liveReady()]).then(([azure, liveOn]) => {
+    Promise.all([azureReady(), liveReady(), agentReady()]).then(([azure, liveOn, agentOn]) => {
       setLive(liveOn);
+      setAgent(agentOn && canListen);
       const ok = azure || liveOn || canListen;
       setVoiceOk(ok);
       onVoiceAvailable(ok);
@@ -99,71 +105,166 @@ export function Home(props: Props) {
       return { ...v, lines, fields: who === "worker" && v.pending === null ? { ...v.fields, ...preview(lines) } : v.fields };
     });
 
+  /** Runs a tool the agent called and returns what the agent should tell the worker. */
+  async function runTool(name: string, raw: Record<string, unknown>, transcript: string, audioHash: string | null, where: Promise<GeolocationCoordinates | null>) {
+    const p = latest.current;
+    const addDoc = (doc: TalkView["docs"][number]) => setView((v) => v && { ...v, docs: [...v.docs, doc] });
+    if (name === "get_hisaab") {
+      const s = totals(p.mine);
+      return { days: s.days, earned: s.earned, received: s.received, pending: s.pending, labour_days: labourDays(p.mine), labour_target: LABOUR_CARD_DAYS };
+    }
+    if (name === "make_pdf") {
+      await p.onMakePdf();
+      addDoc({ kind: "pdf" });
+      return { downloaded: true };
+    }
+    if (name === "fill_complaint_form") {
+      const mobile = String(raw.mobile ?? "").replace(/\D/g, "");
+      const homeDistrict = String(raw.home_district ?? "").trim();
+      const complaint = String(raw.complaint ?? "").trim();
+      // the form must not be filled before the worker has given everything
+      if (mobile.length !== 10) throw new Error("ask for the 10-digit mobile number and read it back first");
+      if (homeDistrict.length < 2) throw new Error("ask for the home district and state first");
+      if (complaint.length < 5) throw new Error("ask what happened, in the worker's own words, first");
+      await p.onComplaint({ mobile, homeDistrict, complaint });
+      addDoc({ kind: "form" });
+      return { form_downloaded: true };
+    }
+    if (name === "fill_labour_card") {
+      const mobile = String(raw.mobile ?? "").replace(/\D/g, "");
+      const age = String(raw.age ?? "").replace(/\D/g, "");
+      const homeDistrict = String(raw.home_district ?? "").trim();
+      if (!age || Number(age) < 14 || Number(age) > 80) throw new Error("ask the worker's age first");
+      if (mobile.length !== 10) throw new Error("ask for the 10-digit mobile number and read it back first");
+      if (homeDistrict.length < 2) throw new Error("ask for the home district and state first");
+      await p.onLabourCard({ age, mobile, homeDistrict });
+      addDoc({ kind: "labour" });
+      const days = labourDays(p.mine);
+      return { form_downloaded: true, days_recorded: days, days_required: LABOUR_CARD_DAYS, more_days_needed: Math.max(0, LABOUR_CARD_DAYS - days) };
+    }
+    if (name === "ask_thekedar") {
+      addDoc({ kind: "whatsapp", url: await p.onThekedarLink() });
+      return { link_ready: true, tell_worker: "press the green WhatsApp button on screen" };
+    }
+    if (name === "show_helpline") {
+      addDoc({ kind: "helpline" });
+      return { button_shown: true };
+    }
+    if (name !== "save_entry") throw new Error(`unknown tool ${name}`);
+    const args = raw as unknown as SaveArgs;
+    const date = new Date();
+    if (args.day === "yesterday") date.setDate(date.getDate() - 1);
+    const workType = WORK_TYPES.includes(args.work_type as WorkType) ? (args.work_type as WorkType) : "kaam";
+    const fields = { hours: amount(args.hours, 24), agreed: amount(args.agreed, 100000), received: amount(args.received, 100000) };
+    const coords = await where;
+    const pendingNow = await p.onLiveSave({
+      date: isoDay(date), site: args.site?.trim() || site, workType, ...fields, transcript, audioHash,
+      lat: coords?.latitude ?? null, lng: coords?.longitude ?? null,
+    });
+    navigator.vibrate?.(180);
+    setView((v) => v && { ...v, pending: pendingNow, fields: { workType, ...fields } });
+    return { saved: true, sealed: true, pending_total_rupees: pendingNow };
+  }
+
+  const agentName = lang === "hi" ? spokenName : workerName;
+  const setState = (state: LiveState) => setView((v) => (v ? { ...v, state } : v));
+
+  /** Voice-to-voice over one WebSocket (Docker / Node server). */
   async function talk() {
     setError("");
     setView(EMPTY_VIEW);
     const where = locate();
     try {
-      session.current = await startLive({ name: lang === "hi" ? spokenName : workerName, site, today, lang }, {
+      session.current = await startLive({ name: agentName, site, today, lang }, {
         onState: (state) => {
-          setView((v) => (v ? { ...v, state } : v));
+          setState(state);
           if (state === "closed" || state === "error") session.current = null;
         },
         onUser: (text) => addLine("worker", text),
-        onAgent: (text) => addLine("gawah", text),
-        onTool: async (name, raw, { transcript, audioHash }) => {
-          const p = latest.current;
-          const addDoc = (doc: TalkView["docs"][number]) => setView((v) => v && { ...v, docs: [...v.docs, doc] });
-          if (name === "get_hisaab") {
-            const s = totals(p.mine);
-            return { days: s.days, earned: s.earned, received: s.received, pending: s.pending, labour_days: labourDays(p.mine), labour_target: LABOUR_CARD_DAYS };
-          }
-          if (name === "make_pdf") {
-            await p.onMakePdf();
-            addDoc({ kind: "pdf" });
-            return { downloaded: true };
-          }
-          if (name === "fill_complaint_form") {
-            const mobile = String(raw.mobile ?? "").replace(/\D/g, "");
-            if (mobile.length !== 10) throw new Error("mobile number must have 10 digits");
-            await p.onComplaint({ mobile, homeDistrict: String(raw.home_district ?? ""), complaint: String(raw.complaint ?? "") });
-            addDoc({ kind: "form" });
-            return { form_downloaded: true };
-          }
-          if (name === "fill_labour_card") {
-            const mobile = String(raw.mobile ?? "").replace(/\D/g, "");
-            if (mobile.length !== 10) throw new Error("mobile number must have 10 digits");
-            await p.onLabourCard({ age: String(raw.age ?? ""), mobile, homeDistrict: String(raw.home_district ?? "") });
-            addDoc({ kind: "labour" });
-            return { form_downloaded: true, days_recorded: labourDays(p.mine), days_needed: LABOUR_CARD_DAYS };
-          }
-          if (name === "ask_thekedar") {
-            addDoc({ kind: "whatsapp", url: await p.onThekedarLink() });
-            return { link_ready: true, tell_worker: "press the green WhatsApp button on screen" };
-          }
-          if (name === "show_helpline") {
-            addDoc({ kind: "helpline" });
-            return { button_shown: true };
-          }
-          if (name !== "save_entry") throw new Error(`unknown tool ${name}`);
-          const args = raw as unknown as SaveArgs;
-          const date = new Date();
-          if (args.day === "yesterday") date.setDate(date.getDate() - 1);
-          const workType = WORK_TYPES.includes(args.work_type as WorkType) ? (args.work_type as WorkType) : "kaam";
-          const fields = { hours: amount(args.hours, 24), agreed: amount(args.agreed, 100000), received: amount(args.received, 100000) };
-          const coords = await where;
-          const pendingNow = await p.onLiveSave({
-            date: isoDay(date), site: args.site?.trim() || site, workType, ...fields, transcript, audioHash,
-            lat: coords?.latitude ?? null, lng: coords?.longitude ?? null,
-          });
-          navigator.vibrate?.(180);
-          setView((v) => v && { ...v, pending: pendingNow, fields: { workType, ...fields } });
-          return { saved: true, sealed: true, pending_total_rupees: pendingNow };
-        },
+        onAgent: (text, final) =>
+          setView((v) => {
+            if (!v) return v;
+            const last = v.lines.at(-1);
+            const line = { who: "gawah" as const, text, partial: !final };
+            return { ...v, lines: last?.who === "gawah" && last.partial ? [...v.lines.slice(0, -1), line] : [...v.lines, line] };
+          }),
+        onTool: (name, raw, { transcript, audioHash }) => runTool(name, raw, transcript, audioHash, where),
       });
     } catch {
       setView(null);
       setError(t.notHeard);
+    }
+  }
+
+  /** The same agent turn by turn over HTTP (hosts without WebSockets): the browser listens, Gawah replies in its own voice. */
+  async function turnTalk() {
+    setError("");
+    setView({ ...EMPTY_VIEW, state: "thinking" });
+    const where = locate();
+    const items: AgentItem[] = [];
+    const heard: string[] = [];
+    let audioHash: string | null = null;
+    let stopped = false;
+    let current: { stop: () => void } | null = null;
+    session.current = { stop: () => { stopped = true; current?.stop(); } };
+
+    const respond = async () => {
+      // a reply may call tools; their results go back to the agent until it simply speaks
+      for (let round = 0; round < 4 && !stopped; round++) {
+        setState("thinking");
+        const r = await agentTurn(items, { name: agentName, site, today, lang });
+        if (stopped) return;
+        if (r.text) {
+          items.push({ type: "message", role: "assistant", text: r.text });
+          addLine("gawah", r.text);
+        }
+        if (r.audio) {
+          setState("speaking");
+          const playing = playReply(r.audio);
+          current = playing;
+          await playing.done;
+          current = null;
+        }
+        if (!r.calls.length) return;
+        for (const c of r.calls) {
+          let output: Record<string, unknown>;
+          try {
+            output = { ok: true, ...(await runTool(c.name, JSON.parse(c.arguments || "{}"), heard.join(" "), audioHash, where)) };
+          } catch (err) {
+            output = { ok: false, error: (err as Error).message };
+          }
+          items.push({ type: "function_call", call_id: c.call_id, name: c.name, arguments: c.arguments });
+          items.push({ type: "function_call_output", call_id: c.call_id, output: JSON.stringify(output) });
+        }
+      }
+    };
+
+    try {
+      await respond();
+      for (let silent = 0; !stopped && silent < 2;) {
+        setState("listening");
+        const listening = await hear(lang);
+        current = listening;
+        const { text, audio } = await listening.done;
+        current = null;
+        if (stopped) break;
+        if (!text) {
+          silent++;
+          continue;
+        }
+        silent = 0;
+        if (audio) audioHash = await sha256(await audio.arrayBuffer());
+        heard.push(text);
+        addLine("worker", text);
+        items.push({ type: "message", role: "user", text });
+        await respond();
+      }
+      if (!stopped) setState("closed");
+    } catch {
+      if (!stopped) {
+        setView(null);
+        setError(t.notHeard);
+      }
     }
   }
 
@@ -173,8 +274,34 @@ export function Home(props: Props) {
     setView(null);
   }
 
+  function reply(text: string, action?: { href: string; label: string; icon: "call" | "whatsapp" }) {
+    setNotice({ text, ...action });
+    void say(text, lang);
+  }
+
+  /** Without an AI agent (no keys): a day's work goes to the confirm screen, a request is handled directly. */
   async function toDraft(text: string, audio: Blob | null) {
+    setNotice(null);
     const p = parse(text);
+    const isWorkReport = p.hours !== null || p.agreed !== null;
+    const intent = detectIntent(text, isWorkReport);
+    const s = totals(mine);
+    if (intent === "complaint") {
+      await props.onComplaint({ mobile: "", homeDistrict: "", complaint: text });
+      return reply(t.complaintKeyless, { href: HELPLINE.tel, label: t.callHelpline(HELPLINE.display), icon: "call" });
+    }
+    if (intent === "labour") {
+      await props.onLabourCard({ age: "", mobile: "", homeDistrict: "" });
+      return reply(t.labourReady);
+    }
+    if (intent === "pdf") {
+      await props.onMakePdf();
+      return reply(t.pdfReady);
+    }
+    if (intent === "thekedar") return reply(t.openWhatsapp, { href: await props.onThekedarLink(), label: t.openWhatsapp, icon: "whatsapp" });
+    if (intent === "helpline") return reply(t.helplineSpeech, { href: HELPLINE.tel, label: t.callHelpline(HELPLINE.display), icon: "call" });
+    if (intent === "balance") return reply(t.hisaabSpeech(s.days, s.earned, s.received, s.pending));
+    if (!isWorkReport) return reply(t.notUnderstood);
     const [audioHash, coords] = await Promise.all([audio ? audio.arrayBuffer().then(sha256) : null, locate()]);
     onHeard({ ...p, site: p.site ?? site, transcript: text, audioHash, lat: coords?.latitude ?? null, lng: coords?.longitude ?? null });
   }
@@ -183,6 +310,7 @@ export function Home(props: Props) {
     if (view) return;
     if (stop) return stop();
     if (live) return talk();
+    if (agent) return turnTalk();
     setError("");
     try {
       const s = await hear(lang);
@@ -212,6 +340,18 @@ export function Home(props: Props) {
           </div>
         </div>
       </section>
+
+      {notice && (
+        <section className="grid gap-3 rounded-xl border-2 border-stamp bg-slip p-4" aria-live="polite">
+          <p className="text-lg font-bold leading-snug">{notice.text}</p>
+          {notice.href && (
+            <a href={notice.href} target={notice.icon === "whatsapp" ? "_blank" : undefined} rel="noopener"
+              className="flex min-h-14 items-center justify-center gap-2 rounded-lg bg-ok text-lg font-bold text-slip">
+              {notice.icon === "whatsapp" ? <MessageCircle /> : <Phone />} {notice.label}
+            </a>
+          )}
+        </section>
+      )}
 
       {stop ? (
         <section className="flex items-center justify-between gap-3 rounded-xl border-2 border-due bg-slip p-4">

@@ -2,6 +2,10 @@ export type Lang = "hi" | "en";
 
 export const STRINGS = {
   hi: {
+    thinking: "सोच रहे हैं…",
+    notUnderstood: "समझ नहीं आया। आज का काम बोलिए, जैसे: आज ढलाई की, 10 घंटे, 600 तय, कुछ नहीं मिला। या कहिए: कितना बाकी, शिकायत, लेबर कार्ड, मदद।",
+    complaintKeyless: "शिकायत का फ़ॉर्म आपके सील किए दिनों से बनकर डाउनलोड हो गया। मोबाइल नंबर और ज़िला उस पर हाथ से भर दीजिए।",
+    helplineSpeech: "पैसे नहीं मिल रहे तो इंडिया लेबरलाइन पर मुफ़्त कॉल कीजिए। वे शिकायत दर्ज करते हैं और ठेकेदार से बात करते हैं। हरा बटन दबाइए।",
     tagline: "आपकी आवाज़, आपका सबूत",
     back: "वापस",
     listen: "सुनाओ",
@@ -116,6 +120,10 @@ export const STRINGS = {
     empty: "अभी कोई रिकॉर्ड नहीं। बड़ा बटन दबाकर आज का काम बोलिए।",
   },
   en: {
+    thinking: "Thinking…",
+    notUnderstood: "Didn't understand. Say today's work, like: casting today, 10 hours, 600 agreed, got nothing. Or say: how much is pending, complaint, labour card, help.",
+    complaintKeyless: "The complaint form is filled from your sealed days and downloaded. Write your mobile number and district on it by hand.",
+    helplineSpeech: "If you are not being paid, call India Labourline for free. They register the complaint and talk to the contractor. Press the green button.",
     tagline: "Your voice, your proof",
     back: "Back",
     listen: "Listen",

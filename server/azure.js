@@ -77,13 +77,14 @@ async function synthesize(cfg, text, lang) {
   return Buffer.from(await res.arrayBuffer());
 }
 
-export function azureHandler(env) {
+/** websockets: false on hosts that cannot hold the /api/live connection (Vercel); the turn-by-turn agent still works. */
+export function azureHandler(env, { websockets = true } = {}) {
   return async (req, res, next) => {
     const path = req.url.split("?")[0];
     if (!path.startsWith("/api/")) return next();
     const cfg = azureConfig(env);
     try {
-      if (path === "/api/health") return send(res, 200, { azure: Boolean(cfg), live: Boolean(liveConfig(env)) });
+      if (path === "/api/health") return send(res, 200, { azure: Boolean(cfg), live: websockets && Boolean(liveConfig(env)), agent: Boolean(liveConfig(env)) });
       if (!cfg) return send(res, 503, { error: "key not set" });
       if (path === "/api/stt" && req.method === "POST") {
         return send(res, 200, { text: await transcribe(cfg, await readBody(req, 10 * 1024 * 1024)) });

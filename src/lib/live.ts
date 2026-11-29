@@ -5,7 +5,7 @@ const RATE = 24000;
 // Start a reply slightly late so small network delays don't chop words.
 const PREBUFFER = 0.25;
 
-export type LiveState = "connecting" | "listening" | "speaking" | "closed" | "error";
+export type LiveState = "connecting" | "thinking" | "listening" | "speaking" | "closed" | "error";
 
 export interface SaveArgs {
   day: "today" | "yesterday";
@@ -19,7 +19,8 @@ export interface SaveArgs {
 interface Callbacks {
   onState: (state: LiveState) => void;
   onUser: (text: string) => void;
-  onAgent: (text: string) => void;
+  /** Gawah's words as they stream in (final false), then the finished line (final true). */
+  onAgent: (text: string, final: boolean) => void;
   /** Runs a tool the agent called (save_entry, make_pdf, ...) and returns what the agent should tell the worker. */
   onTool: (name: string, args: Record<string, unknown>, context: { transcript: string; audioHash: string }) => Promise<Record<string, unknown>>;
 }
@@ -46,6 +47,7 @@ export async function startLive(params: { name: string; site: string; today: str
   const userLines: string[] = [];
   const playing = new Set<AudioBufferSourceNode>();
   let playAt = 0;
+  let partial = "";
   let closed = false;
   // Azure allows one response at a time; a reply requested mid-response waits for response.done.
   let responding = false;
@@ -146,10 +148,16 @@ export async function startLive(params: { name: string; site: string; today: str
         }
         break;
       case "response.audio_transcript.done":
-        if (msg.transcript?.trim()) cb.onAgent(msg.transcript.trim());
+        if (msg.transcript?.trim()) cb.onAgent(msg.transcript.trim(), true);
+        partial = "";
         break;
       case "response.created":
         responding = true;
+        partial = "";
+        break;
+      case "response.audio_transcript.delta":
+        partial += msg.delta ?? "";
+        if (partial.trim()) cb.onAgent(partial.trim(), false);
         break;
       case "response.done":
         responding = false;

@@ -51,7 +51,7 @@ Even when a worker reaches a helpline, the case often stalls on evidence. India 
 
 ## Quick start
 
-**Try it online:** [gawah-eight.vercel.app](https://gawah-eight.vercel.app). Open it in Chrome; it runs on the browser's own voice. Voice-to-voice conversation needs a WebSocket server, so it runs with Docker or Node below.
+**Try it online:** [gawah-eight.vercel.app](https://gawah-eight.vercel.app). Open it in Chrome and allow the microphone. With server keys it runs the turn-by-turn agent; without them, the keyless mode below. Live voice-to-voice runs with Docker or Node.
 
 ### Prerequisites
 
@@ -131,9 +131,10 @@ Copy `.env.example` to `.env` and fill in what you need. Every variable is optio
 
 | Mode | Requires | Experience |
 |---|---|---|
-| **Keyless** | Nothing | Browser speech recognition, rule-based extraction, on-screen confirmation |
+| **Keyless** | Nothing | Browser speech recognition; a day's work goes to an on-screen confirmation, and requests (complaint, pending amount, PDF, labour card, help, contractor) are understood by keyword |
 | **One-shot Azure** | `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION` | Azure transcription and Hindi voice read-back |
-| **Voice Live** | `AZURE_SPEECH_KEY` + `AZURE_VOICELIVE_ENDPOINT` | Full conversation, agent fills forms and calls tools |
+| **Voice Live** | `AZURE_SPEECH_KEY` + `AZURE_VOICELIVE_ENDPOINT` | Full voice-to-voice conversation over a WebSocket; the agent fills forms and calls tools |
+| **Turn-by-turn agent** | Same as Voice Live, on hosts without WebSockets (Vercel) | Chrome listens, the same agent replies in its own voice through `/api/agent`, with the same tools |
 
 Keys are read only by the server. The browser talks to `/api/*` and never sees them.
 
@@ -164,6 +165,7 @@ Keys are read only by the server. The browser talks to `/api/*` and never sees t
 ```
 ├── server.js              Production server: static files + /api/*
 ├── api/gawah.js           Vercel function: same /api, ledger in a private Vercel Blob
+│   (server/agent.js       turn-by-turn agent used there)
 ├── server/
 │   ├── live.js            WebSocket relay to Azure Voice Live, agent tools
 │   ├── ledger.js          Entry anchoring, receipts, crew data, contractor requests, erasure

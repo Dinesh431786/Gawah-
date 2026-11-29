@@ -14,7 +14,7 @@ export interface TalkFields {
 
 export interface TalkView {
   state: LiveState;
-  lines: { who: "worker" | "gawah"; text: string }[];
+  lines: { who: "worker" | "gawah"; text: string; partial?: boolean }[];
   fields: TalkFields;
   pending: number | null;
   docs: { kind: "pdf" | "form" | "labour" | "whatsapp" | "helpline"; url?: string }[];
@@ -63,11 +63,11 @@ export function Talk({ t, lang, workerName, site, view, onEnd }: Props) {
         <div className="flex flex-col items-center gap-3 pt-2">
           <div className={`hazard grid size-40 place-items-center rounded-full ${state === "listening" ? "hazard-live" : ""}`}>
             <span className={`grid size-[76%] place-items-center rounded-full border-[6px] border-ink ${speaking ? "orb-speak bg-stamp text-slip" : sealed ? "bg-ok text-slip" : "bg-hivis"}`}>
-              {sealed ? <BadgeCheck size={52} /> : speaking ? <Volume2 size={48} /> : state === "connecting" ? <Loader2 size={48} className="animate-spin" /> : <Mic size={52} />}
+              {sealed ? <BadgeCheck size={52} /> : speaking ? <Volume2 size={48} /> : state === "connecting" || state === "thinking" ? <Loader2 size={48} className="animate-spin" /> : <Mic size={52} />}
             </span>
           </div>
           <p className="font-bold text-ink-soft">
-            {sealed ? t.sealedDone : state === "connecting" ? t.connecting : speaking ? t.gawahSpeaking : t.listening}
+            {sealed ? t.sealedDone : state === "connecting" ? t.connecting : state === "thinking" ? t.thinking : speaking ? t.gawahSpeaking : t.listening}
           </p>
         </div>
 
