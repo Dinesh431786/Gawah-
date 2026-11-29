@@ -165,9 +165,9 @@ Keys are read only by the server. The browser talks to `/api/*` and never sees t
 ```
 ├── server.js              Production server: static files + /api/*
 ├── api/gawah.js           Vercel function: same /api, ledger in a private Vercel Blob
-│   (server/agent.js       turn-by-turn agent used there)
 ├── server/
 │   ├── live.js            WebSocket relay to Azure Voice Live, agent tools
+│   ├── agent.js           Same agent turn by turn over HTTP (hosts without WebSockets)
 │   ├── ledger.js          Entry anchoring, receipts, crew data, contractor requests, erasure
 │   └── azure.js           One-shot speech fallback and /api/health
 ├── src/
