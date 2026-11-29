@@ -20,7 +20,7 @@ function encodeWav(chunks: Float32Array[], rate: number): Blob {
   return new Blob([view], { type: "audio/wav" });
 }
 
-/** Records 16 kHz mono WAV; stops after a pause once speech was heard, or at maxMs. */
+/** Records 16 kHz mono WAV; stops after a pause once speech was heard, after 8 s with no speech, or at maxMs. */
 export async function recordWav(maxMs: number, silenceMs = 1600) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   const ctx = new AudioContext();
@@ -49,7 +49,7 @@ export async function recordWav(maxMs: number, silenceMs = 1600) {
     for (const x of data) sum += x * x;
     const now = performance.now();
     if (Math.sqrt(sum / data.length) > 0.02) { heard = true; quietSince = now; }
-    if ((heard && now - quietSince > silenceMs) || now - started > maxMs) stop();
+    if ((heard && now - quietSince > silenceMs) || (!heard && now - started > 8000) || now - started > maxMs) stop();
   };
   source.connect(node);
   node.connect(ctx.destination);

@@ -122,7 +122,7 @@ Copy `.env.example` to `.env` and fill in what you need. Every variable is optio
 | `AZURE_VOICELIVE_MODEL` | Conversation model (default `gpt-4.1`) |
 | `AZURE_VOICELIVE_VOICE` | Hindi voice (default `hi-IN-KunalNeural`) |
 | `AZURE_VOICELIVE_STT` | Speech recognition model inside Voice Live (default `mai-transcribe-2`) |
-| `AZURE_SPEECH_REGION` | Enables the one-shot fallback (MAI-Transcribe-2 + Azure voice) when Voice Live is not set |
+| `AZURE_SPEECH_REGION` | Region for one-shot speech when no endpoint is set (the Voice Live endpoint is used when present) |
 | `AZURE_SPEECH_ENDPOINT` | Custom endpoint for the one-shot fallback (default derived from the region) |
 | `AZURE_STT_MODEL` | One-shot transcription model (default `MAI-Transcribe-2`) |
 | `AZURE_TTS_VOICE_HI` / `AZURE_TTS_VOICE_EN` | One-shot Hindi / English voices |
@@ -132,7 +132,7 @@ Copy `.env.example` to `.env` and fill in what you need. Every variable is optio
 | Mode | Requires | Experience |
 |---|---|---|
 | **Keyless** | Nothing | Browser speech recognition; a day's work goes to an on-screen confirmation, and requests (complaint, pending amount, PDF, labour card, help, contractor) are understood by keyword |
-| **One-shot Azure** | `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION` | Azure transcription and Hindi voice read-back |
+| **One-shot Azure** | `AZURE_SPEECH_KEY` + an endpoint or `AZURE_SPEECH_REGION` | MAI-Transcribe-2 listening (any browser) and the Azure Hindi voice for every read-aloud button |
 | **Voice Live** | `AZURE_SPEECH_KEY` + `AZURE_VOICELIVE_ENDPOINT` | Full voice-to-voice conversation over a WebSocket; the agent fills forms and calls tools |
 | **Turn-by-turn agent** | Same as Voice Live, on hosts without WebSockets (Vercel) | Chrome listens, the same agent replies in its own voice through `/api/agent`, with the same tools |
 

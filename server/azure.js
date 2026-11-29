@@ -7,19 +7,27 @@ const PHRASES = [
 ];
 const VOICES = { hi: "hi-IN-KunalNeural", en: "en-IN-Priya:MAI-Voice-2.1-Flash" };
 
+/** One-shot speech (MAI-Transcribe + Azure voice). The resource's own endpoint works, so the Voice Live endpoint is enough. */
 export function azureConfig(env) {
   const { AZURE_SPEECH_KEY: key, AZURE_SPEECH_REGION: region } = env;
-  if (!key || !region) return null;
+  const endpoint = (env.AZURE_SPEECH_ENDPOINT || env.AZURE_VOICELIVE_ENDPOINT || (region ? `https://${region}.api.cognitive.microsoft.com` : "")).replace(/\/+$/, "");
+  if (!key || !endpoint) return null;
   return {
     key,
-    region,
-    endpoint: env.AZURE_SPEECH_ENDPOINT || `https://${region}.api.cognitive.microsoft.com`,
+    endpoint,
+    tts: region && !env.AZURE_SPEECH_ENDPOINT && !env.AZURE_VOICELIVE_ENDPOINT
+      ? `https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`
+      : `${endpoint}/tts/cognitiveservices/v1`,
     model: env.AZURE_STT_MODEL || "MAI-Transcribe-2",
     voices: { hi: env.AZURE_TTS_VOICE_HI || VOICES.hi, en: env.AZURE_TTS_VOICE_EN || VOICES.en },
   };
 }
 
 function readBody(req, limit) {
+  // hosts like Vercel may hand over the body already read
+  if (Buffer.isBuffer(req.body)) return Promise.resolve(req.body);
+  if (typeof req.body === "string") return Promise.resolve(Buffer.from(req.body));
+  if (req.body && typeof req.body === "object") return Promise.resolve(Buffer.from(JSON.stringify(req.body)));
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -63,7 +71,7 @@ async function synthesize(cfg, text, lang) {
   const voice = cfg.voices[lang] ?? cfg.voices.hi;
   const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${voice.slice(0, 5)}">`
     + `<voice name="${voice}">${text.replace(/[<>&'"]/g, (c) => XML[c])}</voice></speak>`;
-  const res = await fetch(`https://${cfg.region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+  const res = await fetch(cfg.tts, {
     method: "POST",
     headers: {
       "Ocp-Apim-Subscription-Key": cfg.key,
