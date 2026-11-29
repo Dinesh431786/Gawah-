@@ -48,6 +48,14 @@ function amount(value: unknown, max: number): number {
   return value;
 }
 
+const DIGIT_WORDS: Record<string, string> = {
+  शून्य: "0", एक: "1", दो: "2", तीन: "3", चार: "4", पांच: "5", पाँच: "5", छह: "6", छः: "6", सात: "7", आठ: "8", नौ: "9",
+  zero: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9",
+};
+/** The digits in a spoken sentence, whether written as digits or as words (नौ आठ … / nine eight …). */
+const spokenDigits = (text: string) =>
+  text.toLowerCase().split(/[\s,.:;!?।-]+/).map((w) => DIGIT_WORDS[w] ?? w.replace(/\D/g, "")).join("");
+
 /** Live preview: what the worker has said so far, read by the same rule-based parser. */
 function preview(lines: TalkView["lines"]): Partial<TalkView["fields"]> {
   const p = parse(lines.filter((l) => l.who === "worker").map((l) => l.text).join(", "));
@@ -70,6 +78,10 @@ export function Home(props: Props) {
   const [voiceOk, setVoiceOk] = useState(canListen);
   const [view, setView] = useState<TalkView | null>(null);
   const session = useRef<{ stop: () => void } | null>(null);
+  const recentSaid = useRef<string[]>([]);
+  const remember = (text: string) => { recentSaid.current = [...recentSaid.current.slice(-2), text]; };
+  // a mobile number is only used after Gawah has read it back
+  const readBack = (mobile: string) => recentSaid.current.some((said) => spokenDigits(said).includes(mobile));
   const { pending } = totals(mine);
   const [today] = useState(() => isoDay(new Date()));
   const todays = mine.filter((e) => e.date === today);
@@ -98,12 +110,14 @@ export function Home(props: Props) {
     return () => clearTimeout(timer);
   }, [view?.pending, view?.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const addLine = (who: "worker" | "gawah", text: string) =>
+  const addLine = (who: "worker" | "gawah", text: string) => {
+    if (who === "gawah") remember(text);
     setView((v) => {
       if (!v) return v;
       const lines = [...v.lines, { who, text }];
       return { ...v, lines, fields: who === "worker" && v.pending === null ? { ...v.fields, ...preview(lines) } : v.fields };
     });
+  };
 
   /** Runs a tool the agent called and returns what the agent should tell the worker. */
   async function runTool(name: string, raw: Record<string, unknown>, transcript: string, audioHash: string | null, where: Promise<GeolocationCoordinates | null>) {
@@ -124,6 +138,7 @@ export function Home(props: Props) {
       const complaint = String(raw.complaint ?? "").trim();
       // the form must not be filled before the worker has given everything
       if (mobile.length !== 10) throw new Error("ask for the 10-digit mobile number and read it back first");
+      if (!readBack(mobile)) throw new Error("read the mobile number back digit by digit and wait for the worker to say yes first");
       if (homeDistrict.length < 2) throw new Error("ask for the home district and state first");
       if (complaint.length < 5) throw new Error("ask what happened, in the worker's own words, first");
       await p.onComplaint({ mobile, homeDistrict, complaint });
@@ -134,8 +149,10 @@ export function Home(props: Props) {
       const mobile = String(raw.mobile ?? "").replace(/\D/g, "");
       const age = String(raw.age ?? "").replace(/\D/g, "");
       const homeDistrict = String(raw.home_district ?? "").trim();
-      if (!age || Number(age) < 14 || Number(age) > 80) throw new Error("ask the worker's age first");
+      if (!age) throw new Error("ask the worker's age first");
+      if (Number(age) < 18 || Number(age) > 60) throw new Error("labour card registration is for construction workers aged 18 to 60; tell the worker kindly");
       if (mobile.length !== 10) throw new Error("ask for the 10-digit mobile number and read it back first");
+      if (!readBack(mobile)) throw new Error("read the mobile number back digit by digit and wait for the worker to say yes first");
       if (homeDistrict.length < 2) throw new Error("ask for the home district and state first");
       await p.onLabourCard({ age, mobile, homeDistrict });
       addDoc({ kind: "labour" });
@@ -156,6 +173,9 @@ export function Home(props: Props) {
     if (args.day === "yesterday") date.setDate(date.getDate() - 1);
     const workType = WORK_TYPES.includes(args.work_type as WorkType) ? (args.work_type as WorkType) : "kaam";
     const fields = { hours: amount(args.hours, 24), agreed: amount(args.agreed, 100000), received: amount(args.received, 100000) };
+    if (!recentSaid.current.some((said) => said.includes(String(fields.agreed)))) {
+      throw new Error("before saving, read back the work, site, hours, rupees agreed and rupees received in one sentence with digits, and wait for the worker to say yes");
+    }
     const coords = await where;
     const pendingNow = await p.onLiveSave({
       date: isoDay(date), site: args.site?.trim() || site, workType, ...fields, transcript, audioHash,
@@ -171,6 +191,7 @@ export function Home(props: Props) {
 
   /** Voice-to-voice over one WebSocket (Docker / Node server). */
   async function talk() {
+    recentSaid.current = [];
     setError("");
     setView(EMPTY_VIEW);
     const where = locate();
@@ -181,13 +202,15 @@ export function Home(props: Props) {
           if (state === "closed" || state === "error") session.current = null;
         },
         onUser: (text) => addLine("worker", text),
-        onAgent: (text, final) =>
+        onAgent: (text, final) => {
+          if (final) remember(text);
           setView((v) => {
             if (!v) return v;
             const last = v.lines.at(-1);
             const line = { who: "gawah" as const, text, partial: !final };
             return { ...v, lines: last?.who === "gawah" && last.partial ? [...v.lines.slice(0, -1), line] : [...v.lines, line] };
-          }),
+          });
+        },
         onTool: (name, raw, { transcript, audioHash }) => runTool(name, raw, transcript, audioHash, where),
       });
     } catch {
@@ -198,6 +221,7 @@ export function Home(props: Props) {
 
   /** The same agent turn by turn over HTTP (hosts without WebSockets): the browser listens, Gawah replies in its own voice. */
   async function turnTalk() {
+    recentSaid.current = [];
     setError("");
     setView({ ...EMPTY_VIEW, state: "thinking" });
     const where = locate();
@@ -241,7 +265,8 @@ export function Home(props: Props) {
 
     try {
       await respond();
-      for (let silent = 0; !stopped && silent < 2;) {
+      let silent = 0;
+      while (!stopped && silent < 2) {
         setState("listening");
         const listening = await hear(lang);
         current = listening;
@@ -259,7 +284,13 @@ export function Home(props: Props) {
         items.push({ type: "message", role: "user", text });
         await respond();
       }
-      if (!stopped) setState("closed");
+      if (!stopped) {
+        // nothing heard twice: say so and go back home
+        session.current = null;
+        setView(null);
+        setError(t.notHeard);
+        void say(t.notHeard, lang);
+      }
     } catch {
       if (!stopped) {
         setView(null);

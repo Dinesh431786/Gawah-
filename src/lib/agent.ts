@@ -20,15 +20,22 @@ export interface AgentParams {
   lang: Lang;
 }
 
-/** Asks Gawah for its next reply, given the conversation so far. */
+/** Asks Gawah for its next reply, given the conversation so far; one retry covers a dropped network or a busy voice service. */
 export async function agentTurn(items: AgentItem[], params: AgentParams): Promise<AgentReply> {
-  const res = await fetch("api/agent", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items, params }),
-  });
-  if (!res.ok) throw new Error(`agent ${res.status}`);
-  return res.json();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch("api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items, params }),
+      });
+      if (res.ok) return await res.json();
+      if (res.status < 500 || attempt > 0) throw new Error(`agent ${res.status}`);
+    } catch (err) {
+      if (attempt > 0 || (err as Error).message.startsWith("agent 4")) throw err;
+    }
+    await new Promise((r) => setTimeout(r, 800));
+  }
 }
 
 /** Plays Gawah's spoken reply; done resolves when it ends or stop() is called. */

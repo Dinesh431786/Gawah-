@@ -67,7 +67,7 @@ export function Talk({ t, lang, workerName, site, view, onEnd }: Props) {
             </span>
           </div>
           <p className="font-bold text-ink-soft">
-            {sealed ? t.sealedDone : state === "connecting" ? t.connecting : state === "thinking" ? t.thinking : speaking ? t.gawahSpeaking : t.listening}
+            {sealed ? t.sealedDone : state === "connecting" ? t.connecting : state === "thinking" ? t.thinking : state === "closed" || state === "error" ? t.notHeard : speaking ? t.gawahSpeaking : t.listening}
           </p>
         </div>
 

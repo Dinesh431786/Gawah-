@@ -4,6 +4,19 @@ import { WebSocket } from "ws";
 import { agentSession, liveConfig } from "./live.js";
 
 const MAX_ITEMS = 60;
+const PER_MINUTE = 30;
+const recent = new Map();
+
+/** A few turns a minute per caller is plenty for a person; more is someone hammering the public link. */
+function tooMany(req) {
+  const ip = String(req.headers["x-forwarded-for"] ?? req.socket?.remoteAddress ?? "").split(",")[0].trim();
+  const now = Date.now();
+  const hits = (recent.get(ip) ?? []).filter((t) => now - t < 60000);
+  hits.push(now);
+  recent.set(ip, hits);
+  if (recent.size > 5000) recent.clear();
+  return hits.length > PER_MINUTE;
+}
 const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 
 function isItem(i) {
@@ -76,6 +89,7 @@ export function agentHandler(env) {
     if (req.url.split("?")[0] !== "/api/agent" || req.method !== "POST") return next();
     const cfg = liveConfig(env);
     if (!cfg) return send(res, 503, { error: "key not set" });
+    if (tooMany(req)) return send(res, 429, { error: "too many requests" });
     let body;
     try { body = await readJson(req); } catch { return send(res, 400, { error: "bad request" }); }
     const items = Array.isArray(body.items) ? body.items.slice(-MAX_ITEMS) : null;
