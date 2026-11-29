@@ -27,18 +27,24 @@ function checkEntry(e) {
   if (entryHash(e) !== e.hash) throw new HttpError(400, "hash does not match entry");
 }
 
+export const emptyDb = () => ({ secret: randomBytes(32).toString("hex"), anchors: {}, requests: {} });
+
+/** Ledger kept in a JSON file (Docker / Node server). */
 export function createLedger(dir) {
   mkdirSync(dir, { recursive: true });
   const file = join(dir, "gawah.json");
-  const db = existsSync(file)
-    ? JSON.parse(readFileSync(file, "utf8"))
-    : { secret: randomBytes(32).toString("hex"), anchors: {}, requests: {} };
+  const fresh = !existsSync(file);
+  const db = fresh ? emptyDb() : JSON.parse(readFileSync(file, "utf8"));
   const persist = () => {
     writeFileSync(`${file}.tmp`, JSON.stringify(db));
     renameSync(`${file}.tmp`, file);
   };
-  if (!existsSync(file)) persist();
+  if (fresh) persist();
+  return ledgerFrom(db, persist);
+}
 
+/** Ledger operations on a db object; persist() runs after every change. */
+export function ledgerFrom(db, persist) {
   const sign = (hash, at) => createHmac("sha256", db.secret).update(`${hash}|${at}`).digest("hex");
   const receipt = ({ receivedAt, receipt: sig }) => ({ receivedAt, receipt: sig });
 
@@ -125,6 +131,7 @@ export function createLedger(dir) {
 }
 
 function readJson(req, limit = 64 * 1024) {
+  if (req.body !== undefined) return Promise.resolve(typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body ?? {});
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];

@@ -51,6 +51,8 @@ Even when a worker reaches a helpline, the case often stalls on evidence. India 
 
 ## Quick start
 
+**Try it online:** [gawah-eight.vercel.app](https://gawah-eight.vercel.app). Open it in Chrome; it runs on the browser's own voice. Voice-to-voice conversation needs a WebSocket server, so it runs with Docker or Node below.
+
 ### Prerequisites
 
 - **Docker** with Docker Compose, **or** **Node.js 22+** and npm
@@ -161,6 +163,7 @@ Keys are read only by the server. The browser talks to `/api/*` and never sees t
 
 ```
 ├── server.js              Production server: static files + /api/*
+├── api/gawah.js           Vercel function: same /api, ledger in a private Vercel Blob
 ├── server/
 │   ├── live.js            WebSocket relay to Azure Voice Live, agent tools
 │   ├── ledger.js          Entry anchoring, receipts, crew data, contractor requests, erasure

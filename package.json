@@ -12,6 +12,7 @@
     "start": "node --env-file-if-exists=.env server.js"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "html2canvas": "^1.4.1",
     "idb-keyval": "^6.3.0",
     "jspdf": "^4.2.1",

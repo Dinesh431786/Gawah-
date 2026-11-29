@@ -13,5 +13,8 @@ export interface Ledger {
 }
 
 export function entryHash(entry: Record<string, unknown>): string;
+export interface LedgerDb { secret: string; anchors: Record<string, unknown>; requests: Record<string, unknown> }
+export function emptyDb(): LedgerDb;
 export function createLedger(dir: string): Ledger;
+export function ledgerFrom(db: LedgerDb, persist: () => void): Ledger;
 export function ledgerHandler(ledger: Ledger): (req: IncomingMessage, res: ServerResponse, next: () => void) => Promise<void>;
