@@ -13,6 +13,8 @@ interface Props {
   t: Strings;
   lang: Lang;
   worker: Worker;
+  /** Workers on this phone, to name witnesses. */
+  crew: Worker[];
   mine: Entry[];
   all: Vouchable[];
   local: Entry[];
@@ -27,7 +29,7 @@ interface Props {
 
 const daysSince = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
 
-export function Hisaab({ t, lang, worker, mine, all, local, receipts, freshId, requests, onRequestsChanged, onLabourCard, onPdf, onRestore }: Props) {
+export function Hisaab({ t, lang, worker, crew, mine, all, local, receipts, freshId, requests, onRequestsChanged, onLabourCard, onPdf, onRestore }: Props) {
   const [chain, setChain] = useState<{ ok: boolean; broken: string[] } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -148,7 +150,7 @@ export function Hisaab({ t, lang, worker, mine, all, local, receipts, freshId, r
           </div>
         ) : (
           <ul>
-            {[...mine].reverse().map((e) => <EntryRow key={e.id} t={t} lang={lang} entry={e} all={all} requests={requests} receipt={receipts[e.id]} fresh={e.id === freshId} />)}
+            {[...mine].reverse().map((e) => <EntryRow key={e.id} t={t} lang={lang} entry={e} all={all} crew={crew} requests={requests} receipt={receipts[e.id]} fresh={e.id === freshId} />)}
           </ul>
         )}
       </section>

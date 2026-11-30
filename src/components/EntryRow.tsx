@@ -1,10 +1,11 @@
 import { AlertTriangle, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import type { Entry } from "../lib/chain";
-import { dayLabel, dayParts, shortHash } from "../lib/format";
+import { dayLabel, dayParts, shortHash, witnessNames } from "../lib/format";
 import { vouchesFor, type Vouchable } from "../lib/hisaab";
 import { rupees, WORK_LABEL, type Lang, type Strings } from "../lib/i18n";
 import { proofChecks } from "../lib/proof";
+import type { Worker } from "../lib/store";
 import type { Receipt, WageRequest } from "../lib/sync";
 import { ProofList, ProofMeter } from "./ProofMeter";
 import { SpeakButton } from "./SpeakButton";
@@ -14,15 +15,19 @@ interface Props {
   lang: Lang;
   entry: Entry;
   all: Vouchable[];
+  /** Workers on this phone, to name witnesses. */
+  crew: Worker[];
   requests: WageRequest[];
   receipt?: Receipt;
   fresh?: boolean;
 }
 
 /** One day in the register: date, work, how strong the proof is, and what's still owed. Tap for the full record. */
-export function EntryRow({ t, lang, entry: e, all, requests, receipt, fresh }: Props) {
+export function EntryRow({ t, lang, entry: e, all, crew, requests, receipt, fresh }: Props) {
   const [open, setOpen] = useState(false);
   const vouch = vouchesFor(e, all);
+  const witnesses = witnessNames(vouch.names, crew, lang === "hi").join(", ");
+  const differ = witnessNames(vouch.hoursMismatch, crew, lang === "hi").join(", ");
   const checks = proofChecks(e, vouch.count, Boolean(receipt), requests);
   const due = (e.agreed ?? 0) - (e.received ?? 0);
   const { day, rest } = dayParts(e.date, lang);
@@ -46,7 +51,7 @@ export function EntryRow({ t, lang, entry: e, all, requests, receipt, fresh }: P
           </span>
           <span className="mt-1 flex items-center gap-2">
             <ProofMeter t={t} checks={checks} />
-            {vouch.hoursMismatch.length > 0 && <AlertTriangle size={14} className="text-due" aria-label={t.mismatch(vouch.hoursMismatch.join(", "))} />}
+            {vouch.hoursMismatch.length > 0 && <AlertTriangle size={14} className="text-due" aria-label={t.mismatch(differ)} />}
           </span>
         </span>
         <span className={`text-right font-display text-xl tabular-nums ${due > 0 ? "text-due" : "text-ok"}`}>{rupees(due)}</span>
@@ -67,13 +72,13 @@ export function EntryRow({ t, lang, entry: e, all, requests, receipt, fresh }: P
             {vouch.count > 0 && (
               <>
                 <dt className="text-ink-soft">{t.witnesses}</dt>
-                <dd className="capitalize">{vouch.names.join(", ")}</dd>
+                <dd>{witnesses}</dd>
               </>
             )}
             {vouch.hoursMismatch.length > 0 && (
               <>
                 <dt className="text-due">{t.check}</dt>
-                <dd className="capitalize text-due">{t.mismatch(vouch.hoursMismatch.join(", "))}</dd>
+                <dd className="text-due">{t.mismatch(differ)}</dd>
               </>
             )}
           </dl>

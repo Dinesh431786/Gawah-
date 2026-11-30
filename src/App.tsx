@@ -216,7 +216,7 @@ export default function App() {
           onVoiceAvailable={setVoiceOk}
           onMakePdf={makePdf} onComplaint={makeComplaint} onLabourCard={makeLabourCard} onThekedarLink={() => thekedarLink(current(), mine)} />
       ) : (
-        <Hisaab t={t} lang={lang} worker={worker} mine={mine} all={all} local={entries} receipts={receipts} freshId={freshId}
+        <Hisaab t={t} lang={lang} worker={worker} crew={crew} mine={mine} all={all} local={entries} receipts={receipts} freshId={freshId}
           requests={requests} onRequestsChanged={async () => setRequests(await listRequests(worker.id))}
           onLabourCard={() => makeLabourCard()}
           onPdf={makePdf} onRestore={restoreMine} />
