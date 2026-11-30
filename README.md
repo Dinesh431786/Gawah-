@@ -219,7 +219,8 @@ npm run build
 - A browser agent that fills scheme portals (e-Shram, PM-SYM, PMSBY) from the worker's voice, submitting only after a spoken yes and OTP
 - Joint crew complaint: one case for every unpaid worker at a site, with each worker's consent
 - Missed-call / IVR access for keypad phones
-- More languages (Bhojpuri, Bengali, Odia, Marathi)
+- Beyond construction: farm workers, small and marginal farmers (crop-loss records for insurance claims, PM-KISAN), MGNREGA workers, domestic workers and street vendors, on the same voice agent and sealed record
+- More languages and voices (Bhojpuri, Bengali, Odia, Marathi and more)
 - Partnerships with helplines and unions for case hand-off
 
 ## License
