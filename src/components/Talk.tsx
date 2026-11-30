@@ -6,18 +6,19 @@ import type { LiveState } from "../lib/live";
 import type { WorkType } from "../lib/parse";
 
 export interface TalkFields {
-  workType: WorkType | null;
-  hours: number | null;
-  agreed: number | null;
-  received: number | null;
+  workType: WorkType;
+  hours: number;
+  agreed: number;
+  received: number;
 }
 
 export interface TalkView {
   state: LiveState;
   lines: { who: "worker" | "gawah"; text: string; partial?: boolean }[];
-  fields: TalkFields;
+  /** The day's record as the agent read it back; null while the talk is about something else. */
+  fields: TalkFields | null;
   pending: number | null;
-  docs: { kind: "pdf" | "form" | "labour" | "whatsapp" | "helpline"; url?: string }[];
+  docs: { kind: "pdf" | "form" | "labour" | "whatsapp" | "helpline" | "hisaab"; url?: string; pending?: number; days?: number }[];
 }
 
 interface Props {
@@ -42,10 +43,10 @@ export function Talk({ t, lang, workerName, site, view, onEnd }: Props) {
     if (docs.length) docsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [docs.length]);
 
-  const card = (Icon: typeof Clock, label: string, value: string | null) => (
-    <div className={`grid gap-0.5 rounded-lg border-2 p-3 transition-colors ${value ? "border-ink bg-slip" : "border-dashed border-rule"}`}>
+  const card = (Icon: typeof Clock, label: string, value: string) => (
+    <div className="grid gap-0.5 rounded-lg border-2 border-ink bg-slip p-3">
       <span className="flex items-center gap-1.5 text-sm font-semibold text-ink-soft"><Icon size={18} /> {label}</span>
-      <span className={`text-2xl font-extrabold ${value ? "" : "text-rule"}`}>{value ?? "?"}</span>
+      <span className="text-2xl font-extrabold">{value}</span>
     </div>
   );
 
@@ -80,12 +81,14 @@ export function Talk({ t, lang, workerName, site, view, onEnd }: Props) {
         )}
         {said("worker") && <p className="text-ink-soft"><b>{t.youSaid}:</b> {said("worker")}</p>}
 
-        <div className="grid grid-cols-2 gap-2">
-          {card(Hammer, t.work, fields.workType ? WORK_LABEL[fields.workType][lang === "hi" ? 0 : 1] : null)}
-          {card(Clock, t.hours, fields.hours === null ? null : String(fields.hours))}
-          {card(HandCoins, t.agreed, fields.agreed === null ? null : rupees(fields.agreed))}
-          {card(Wallet, t.received, fields.received === null ? null : rupees(fields.received))}
-        </div>
+        {fields && (
+          <div className="grid grid-cols-2 gap-2">
+            {card(Hammer, t.work, WORK_LABEL[fields.workType][lang === "hi" ? 0 : 1])}
+            {card(Clock, t.hours, String(fields.hours))}
+            {card(HandCoins, t.agreed, rupees(fields.agreed))}
+            {card(Wallet, t.received, rupees(fields.received))}
+          </div>
+        )}
 
         {sealed && (
           <div className="stamp stamp-in mx-auto flex flex-col items-center rounded-lg border-4 border-stamp px-6 py-3 text-stamp">
@@ -98,7 +101,13 @@ export function Talk({ t, lang, workerName, site, view, onEnd }: Props) {
           <ul ref={docsRef} className="grid scroll-mb-24 gap-2">
             {docs.map((d, i) => (
               <li key={i}>
-                {d.kind === "helpline" ? (
+                {d.kind === "hisaab" ? (
+                  <div className="rounded-lg border-2 border-ink bg-slip px-4 py-3">
+                    <p className="text-sm font-semibold text-ink-soft">{t.pendingLabel}</p>
+                    <p className="font-display text-4xl tabular-nums">{rupees(d.pending ?? 0)}</p>
+                    <p className="text-sm font-semibold text-ink-soft">{d.days} {t.days}</p>
+                  </div>
+                ) : d.kind === "helpline" ? (
                   <a href={HELPLINE.tel} className="flex min-h-14 items-center justify-center gap-2 rounded-lg bg-ok text-lg font-bold text-slip">
                     <Phone /> {t.callHelpline(HELPLINE.display)}
                   </a>

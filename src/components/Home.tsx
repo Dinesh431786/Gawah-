@@ -1,6 +1,6 @@
 import { ArrowDown, CheckCircle2, MessageCircle, Mic, Phone, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { agentTurn, playReply, type AgentItem } from "../lib/agent";
+import { agentTurn, playReply, SHOW_ONLY, type AgentItem } from "../lib/agent";
 import { sha256, type Entry } from "../lib/chain";
 import { HELPLINE } from "../lib/helpline";
 import { LABOUR_CARD_DAYS, labourDays, totals } from "../lib/hisaab";
@@ -33,7 +33,7 @@ interface Props {
 }
 
 const WORK_TYPES: WorkType[] = ["dhalai", "chinai", "plaster", "sariya", "shuttering", "khudai", "painting", "tile", "dhulai", "kaam"];
-const EMPTY_VIEW: TalkView = { state: "connecting", lines: [], fields: { workType: null, hours: null, agreed: null, received: null }, pending: null, docs: [] };
+const EMPTY_VIEW: TalkView = { state: "connecting", lines: [], fields: null, pending: null, docs: [] };
 
 const locate = () =>
   new Promise<GeolocationCoordinates | null>((resolve) => {
@@ -56,13 +56,11 @@ const DIGIT_WORDS: Record<string, string> = {
 const spokenDigits = (text: string) =>
   text.toLowerCase().split(/[\s,.:;!?।-]+/).map((w) => DIGIT_WORDS[w] ?? w.replace(/\D/g, "")).join("");
 
-/** Live preview: what the worker has said so far, read by the same rule-based parser. */
-function preview(lines: TalkView["lines"]): Partial<TalkView["fields"]> {
-  const p = parse(lines.filter((l) => l.who === "worker").map((l) => l.text).join(", "));
-  // Only a day's work report (hours or wage mentioned) fills the cards; a complaint like "पैसे नहीं दिए" shouldn't.
-  if (p.hours === null && p.agreed === null) return {};
-  const found = { workType: p.workType === "kaam" ? null : p.workType, hours: p.hours, agreed: p.agreed, received: p.received };
-  return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== null));
+/** The day's record as the agent understood it, checked before it is shown or saved. */
+function record(raw: Record<string, unknown>) {
+  const args = raw as unknown as SaveArgs;
+  const workType = WORK_TYPES.includes(args.work_type as WorkType) ? (args.work_type as WorkType) : "kaam";
+  return { day: args.day, site: args.site, workType, hours: amount(args.hours, 24), agreed: amount(args.agreed, 100000), received: amount(args.received, 100000) };
 }
 
 export function Home(props: Props) {
@@ -111,19 +109,23 @@ export function Home(props: Props) {
 
   const addLine = (who: "worker" | "gawah", text: string) => {
     if (who === "gawah") remember(text);
-    setView((v) => {
-      if (!v) return v;
-      const lines = [...v.lines, { who, text }];
-      return { ...v, lines, fields: who === "worker" && v.pending === null ? { ...v.fields, ...preview(lines) } : v.fields };
-    });
+    setView((v) => v && { ...v, lines: [...v.lines, { who, text }] });
   };
 
-  /** Runs a tool the agent called and returns what the agent should tell the worker. */
+  /** Runs a tool the agent called and returns what the agent should tell the worker. The screen shows only what the agent is doing. */
   async function runTool(name: string, raw: Record<string, unknown>, transcript: string, audioHash: string | null, where: Promise<GeolocationCoordinates | null>) {
     const p = latest.current;
+    if (name === "show_record") {
+      const { workType, hours, agreed, received } = record(raw);
+      setView((v) => v && { ...v, fields: { workType, hours, agreed, received } });
+      return { shown: true };
+    }
+    // any other task replaces the half-told record on screen
+    if (name !== "save_entry") setView((v) => v && { ...v, fields: null });
     const addDoc = (doc: TalkView["docs"][number]) => setView((v) => v && { ...v, docs: [...v.docs, doc] });
     if (name === "get_hisaab") {
       const s = totals(p.mine);
+      addDoc({ kind: "hisaab", pending: s.pending, days: s.days });
       return { days: s.days, earned: s.earned, received: s.received, pending: s.pending, labour_days: labourDays(p.mine), labour_target: LABOUR_CARD_DAYS };
     }
     if (name === "make_pdf") {
@@ -167,17 +169,15 @@ export function Home(props: Props) {
       return { button_shown: true };
     }
     if (name !== "save_entry") throw new Error(`unknown tool ${name}`);
-    const args = raw as unknown as SaveArgs;
+    const { day, site: saidSite, workType, ...fields } = record(raw);
     const date = new Date();
-    if (args.day === "yesterday") date.setDate(date.getDate() - 1);
-    const workType = WORK_TYPES.includes(args.work_type as WorkType) ? (args.work_type as WorkType) : "kaam";
-    const fields = { hours: amount(args.hours, 24), agreed: amount(args.agreed, 100000), received: amount(args.received, 100000) };
+    if (day === "yesterday") date.setDate(date.getDate() - 1);
     if (!recentSaid.current.some((said) => said.includes(String(fields.agreed)))) {
       throw new Error("before saving, read back the work, site, hours, rupees agreed and rupees received in one sentence with digits, and wait for the worker to say yes");
     }
     const coords = await where;
     const pendingNow = await p.onLiveSave({
-      date: isoDay(date), site: args.site?.trim() || site, workType, ...fields, transcript, audioHash,
+      date: isoDay(date), site: saidSite?.trim() || site, workType, ...fields, transcript, audioHash,
       lat: coords?.latitude ?? null, lng: coords?.longitude ?? null,
     });
     navigator.vibrate?.(180);
@@ -249,6 +249,7 @@ export function Home(props: Props) {
           current = null;
         }
         if (!r.calls.length) return;
+        let shownOnly = Boolean(r.text);
         for (const c of r.calls) {
           let output: Record<string, unknown>;
           try {
@@ -256,9 +257,11 @@ export function Home(props: Props) {
           } catch (err) {
             output = { ok: false, error: (err as Error).message };
           }
+          if (!SHOW_ONLY.has(c.name) || !output.ok) shownOnly = false;
           items.push({ type: "function_call", call_id: c.call_id, name: c.name, arguments: c.arguments });
           items.push({ type: "function_call_output", call_id: c.call_id, output: JSON.stringify(output) });
         }
+        if (shownOnly) return;
       }
     };
 
@@ -290,7 +293,8 @@ export function Home(props: Props) {
         setError(t.notHeard);
         void say(t.notHeard, lang);
       }
-    } catch {
+    } catch (err) {
+      console.warn("Gawah: talk ended", err);
       if (!stopped) {
         setView(null);
         setError(t.notHeard);

@@ -119,7 +119,7 @@ Copy `.env.example` to `.env` and fill in what you need. Every variable is optio
 |---|---|
 | `AZURE_SPEECH_KEY` | Key of your Azure AI Foundry / Speech resource |
 | `AZURE_VOICELIVE_ENDPOINT` | Foundry resource endpoint, e.g. `https://<name>.services.ai.azure.com` — enables voice-to-voice |
-| `AZURE_VOICELIVE_MODEL` | Conversation model (default `gpt-4.1`) |
+| `AZURE_VOICELIVE_MODEL` | Conversation model (default `gpt-4.1-mini`) |
 | `AZURE_VOICELIVE_VOICE` | Hindi voice (default `hi-IN-KunalNeural`) |
 | `AZURE_VOICELIVE_STT` | Speech recognition model inside Voice Live (default `mai-transcribe-2`) |
 | `AZURE_SPEECH_REGION` | Region for one-shot speech when no endpoint is set (the Voice Live endpoint is used when present) |
@@ -192,7 +192,7 @@ npm run build
 
 | Service | Used for | If it becomes costly or unavailable |
 |---|---|---|
-| Azure Voice Live (gpt-4.1, MAI-Transcribe-2, Azure neural Hindi voice) | Voice conversation and form filling | Falls back to browser speech; records, PDFs and forms keep working |
+| Azure Voice Live (gpt-4.1-mini, MAI-Transcribe-2, Azure neural Hindi voice) | Voice conversation and form filling | Falls back to browser speech; records, PDFs and forms keep working |
 | Browser Web Speech API | Keyless speech recognition and read-aloud | Text input with sample sentences |
 | India Labourline (1800-833-9020) | Free mediation for unpaid wages | Complaint form also addresses the Labour Department |
 

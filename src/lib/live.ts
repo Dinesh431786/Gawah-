@@ -1,3 +1,4 @@
+import { SHOW_ONLY } from "./agent";
 import { sha256 } from "./chain";
 import type { Lang } from "./i18n";
 
@@ -52,6 +53,7 @@ export async function startLive(params: { name: string; site: string; today: str
   // Azure allows one response at a time; a reply requested mid-response waits for response.done.
   let responding = false;
   let replyQueued = false;
+  let spoke = false;
   const requestReply = () => {
     if (responding) replyQueued = true;
     else send({ type: "response.create" });
@@ -113,7 +115,7 @@ export async function startLive(params: { name: string; site: string; today: str
       output = { ok: false, error: String((err as Error).message) };
     }
     send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output: JSON.stringify(output) } });
-    requestReply();
+    if (!(SHOW_ONLY.has(name) && output.ok && spoke)) requestReply();
   }
 
   function stop() {
@@ -135,6 +137,7 @@ export async function startLive(params: { name: string; site: string; today: str
     const msg = JSON.parse(e.data as string);
     switch (msg.type) {
       case "response.audio.delta":
+        spoke = true;
         play(msg.delta);
         break;
       case "input_audio_buffer.speech_started":
@@ -153,6 +156,7 @@ export async function startLive(params: { name: string; site: string; today: str
         break;
       case "response.created":
         responding = true;
+        spoke = false;
         partial = "";
         break;
       case "response.audio_transcript.delta":

@@ -1,5 +1,8 @@
 import type { Lang } from "./i18n";
 
+/** Tools that only put something on screen; a reply that also spoke needs no follow-up. */
+export const SHOW_ONLY = new Set(["show_record"]);
+
 /** One turn of the conversation, in the shape /api/agent replays to the voice model. */
 export type AgentItem =
   | { type: "message"; role: "user" | "assistant"; text: string }
