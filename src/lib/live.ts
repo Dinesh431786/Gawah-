@@ -33,8 +33,6 @@ const toBase64 = (bytes: Uint8Array) => {
 
 const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
-/** Tools that only put something on screen; a reply that also spoke needs no follow-up. */
-const SHOW_ONLY = new Set(["show_record"]);
 /** Times a dropped connection is reopened before the talk ends; any finished reply resets the count. */
 const RECONNECTS = 2;
 
@@ -60,7 +58,6 @@ export async function startLive(params: { name: string; site: string; today: str
   // Azure allows one response at a time; a reply requested mid-response waits for response.done.
   let responding = false;
   let replyQueued = false;
-  let spoke = false;
   const send = (msg: object) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
   const requestReply = () => {
     if (responding) replyQueued = true;
@@ -121,7 +118,7 @@ export async function startLive(params: { name: string; site: string; today: str
       output = { ok: false, error: String((err as Error).message) };
     }
     send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output: JSON.stringify(output) } });
-    if (!(SHOW_ONLY.has(name) && output.ok && spoke)) requestReply();
+    requestReply();
   }
 
   function stop() {
@@ -140,7 +137,6 @@ export async function startLive(params: { name: string; site: string; today: str
     const msg = JSON.parse(e.data as string);
     switch (msg.type) {
       case "response.audio.delta":
-        spoke = true;
         play(msg.delta);
         break;
       case "input_audio_buffer.speech_started":
@@ -166,7 +162,6 @@ export async function startLive(params: { name: string; site: string; today: str
         break;
       case "response.created":
         responding = true;
-        spoke = false;
         partial = "";
         break;
       case "response.audio_transcript.delta":

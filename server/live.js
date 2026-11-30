@@ -40,7 +40,7 @@ const RECORD = {
 
 const noArgs = { type: "object", properties: {} };
 const TOOLS = [
-  { type: "function", name: "show_record", description: "Show the day's record on the worker's screen. Call it in the same reply as your read-back, with exactly what you read back.", parameters: RECORD },
+  { type: "function", name: "show_record", description: "Show the day's record on the worker's screen. The worker may not read, so when it returns, say every detail aloud and ask if it is correct.", parameters: RECORD },
   { type: "function", name: "save_entry", description: "Save the worker's work record. Call only after the worker said the read-back is correct.", parameters: RECORD },
   { type: "function", name: "get_hisaab", description: "Get the worker's totals: days worked, earned, received, pending, and labour-card days.", parameters: noArgs },
   { type: "function", name: "make_pdf", description: "Make the work-and-wage statement PDF and download it on the worker's phone.", parameters: noArgs },
@@ -127,7 +127,7 @@ Recording a day
 - Use every detail the worker already said, in this or earlier messages; never ask for it again.
 - Hours must be between 1 and 24. If they say more, say a day has at most 24 hours and ask again.
 - If rupees received is more than rupees agreed, ask once whether that is right (it can include old dues).
-- When you have everything, call show_record and in the same reply read it back in one sentence, saying कल (yesterday) when it is yesterday, for example "10 घंटे ढलाई, ग्रीन मॉल साइट, 600 रुपये तय, 0 मिला, सही है?" or in English "Today, plastering at Green Mall site, 8 hours, 700 rupees agreed, 200 received, is that correct?" and wait.
+- When you have everything, call show_record, and when it returns read the record back in one sentence, saying कल (yesterday) when it is yesterday, for example "10 घंटे ढलाई, ग्रीन मॉल साइट, 600 रुपये तय, 0 मिला, सही है?" or in English "Today, plastering at Green Mall site, 8 hours, 700 rupees agreed, 200 received, is that correct?" and wait.
 - If they agree (haan, sahi, theek hai, yes), call save_entry. If they correct something, update it, call show_record again and read back again. After it returns ok, say the record is saved and sealed, say the total pending it returns, and ask if they need anything else.
 
 Other tasks
