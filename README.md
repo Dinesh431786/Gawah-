@@ -215,6 +215,8 @@ npm run build
 **Roadmap**
 - Scheme and insurance assistant by voice: e-Shram registration, PM-SYM pension, PM Suraksha Bima Yojana and welfare-board claims, using the sealed record as proof of work
 - Minimum-wage check against the state rate for the work, and referral letters for free legal aid (District Legal Services Authority)
+- On-device AI: an open Hindi speech model (Whisper-tiny, 37.8M parameters) fine-tuned on construction-site speech, and a small open Hindi LLM (1.7B on the phone, 3B to 7B on a small server) quantized with llama.cpp, so Gawah works offline with no per-use cost
+- A browser agent that fills scheme portals (e-Shram, PM-SYM, PMSBY) from the worker's voice, submitting only after a spoken yes and OTP
 - Joint crew complaint: one case for every unpaid worker at a site, with each worker's consent
 - Missed-call / IVR access for keypad phones
 - More languages (Bhojpuri, Bengali, Odia, Marathi)
