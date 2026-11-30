@@ -10,6 +10,7 @@ import type { ComplaintDetails } from "./ComplaintForm";
 import type { LabourCardDetails } from "./LabourCardForm";
 import { isoDay, parse, type WorkType } from "../lib/parse";
 import { azureReady, canListen, hear, hush, liveReady, say } from "../lib/speech";
+import type { Profile } from "../lib/store";
 import type { Draft } from "./Confirm";
 import { Talk, type TalkView } from "./Talk";
 
@@ -18,8 +19,11 @@ interface Props {
   lang: Lang;
   mine: Entry[];
   site: string;
+  contractor: string;
   workerName: string;
   spokenName: string;
+  /** Keeps what the worker says about themselves: name, usual site, thekedar. */
+  onProfile: (said: Partial<Profile>) => void;
   micAsk: boolean;
   onMicTaken: () => void;
   onHeard: (draft: Draft) => void;
@@ -63,7 +67,7 @@ function record(raw: Record<string, unknown>) {
 }
 
 export function Home(props: Props) {
-  const { t, lang, mine, site, workerName, spokenName, micAsk, onMicTaken, onHeard, onVoiceAvailable } = props;
+  const { t, lang, mine, site, contractor, workerName, spokenName, micAsk, onMicTaken, onHeard, onVoiceAvailable } = props;
   const latest = useRef(props);
   useEffect(() => { latest.current = props; });
   const [stop, setStop] = useState<(() => void) | null>(null);
@@ -75,10 +79,12 @@ export function Home(props: Props) {
   const [voiceOk, setVoiceOk] = useState(canListen);
   const [view, setView] = useState<TalkView | null>(null);
   const session = useRef<{ stop: () => void } | null>(null);
-  const recentSaid = useRef<string[]>([]);
-  const remember = (text: string) => { recentSaid.current = [...recentSaid.current.slice(-2), text]; };
+  // everything Gawah has said in this talk: a form may come several questions after the number was read back
+  const gawahSaid = useRef<string[]>([]);
+  // what the worker has told Gawah about themselves in this talk, ahead of the next render
+  const told = useRef<Partial<Profile>>({});
   // a mobile number is only used after Gawah has read it back
-  const readBack = (mobile: string) => recentSaid.current.some((said) => spokenDigits(said).includes(mobile));
+  const readBack = (mobile: string) => gawahSaid.current.some((said) => spokenDigits(said).includes(mobile));
   const { pending } = totals(mine);
   const [today] = useState(() => isoDay(new Date()));
   const todays = mine.filter((e) => e.date === today);
@@ -106,10 +112,7 @@ export function Home(props: Props) {
     return () => clearTimeout(timer);
   }, [view?.pending, view?.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const addLine = (who: "worker" | "gawah", text: string) => {
-    if (who === "gawah") remember(text);
-    setView((v) => v && { ...v, lines: [...v.lines, { who, text }] });
-  };
+  const addWorkerLine = (text: string) => setView((v) => v && { ...v, lines: [...v.lines, { who: "worker", text }] });
 
   /** Runs a tool the agent called and returns what the agent should tell the worker. The screen shows only what the agent is doing. */
   async function runTool(name: string, raw: Record<string, unknown>, transcript: string, audioHash: string | null, where: Promise<GeolocationCoordinates | null>) {
@@ -119,8 +122,15 @@ export function Home(props: Props) {
       setView((v) => v && { ...v, fields: { workType, hours, agreed, received } });
       return { shown: true };
     }
+    if (name === "save_profile") {
+      const said = { name: String(raw.name ?? ""), site: String(raw.site ?? ""), contractor: String(raw.thekedar ?? "") };
+      for (const [key, value] of Object.entries(said) as [keyof Profile, string][]) if (value.trim()) told.current[key] = value.trim();
+      p.onProfile(said);
+      return { saved: true };
+    }
     // any other task replaces the half-told record on screen
     if (name !== "save_entry") setView((v) => v && { ...v, fields: null });
+    const knownName = told.current.name || p.workerName;
     const addDoc = (doc: TalkView["docs"][number]) => setView((v) => v && { ...v, docs: [...v.docs, doc] });
     if (name === "get_hisaab") {
       const s = totals(p.mine);
@@ -128,6 +138,7 @@ export function Home(props: Props) {
       return { days: s.days, earned: s.earned, received: s.received, pending: s.pending, labour_days: labourDays(p.mine), labour_target: LABOUR_CARD_DAYS };
     }
     if (name === "make_pdf") {
+      if (!p.mine.length) throw new Error("no days are recorded yet, so the account PDF would be empty; say so and offer to record today's work");
       await p.onMakePdf();
       addDoc({ kind: "pdf" });
       return { downloaded: true };
@@ -141,6 +152,7 @@ export function Home(props: Props) {
       if (!readBack(mobile)) throw new Error("read the mobile number back digit by digit and wait for the worker to say yes first");
       if (homeDistrict.length < 2) throw new Error("ask for the home district and state first");
       if (complaint.length < 5) throw new Error("ask what happened, in the worker's own words, first");
+      if (!knownName) throw new Error("ask the worker's name and save it with save_profile first; the form needs it");
       await p.onComplaint({ mobile, homeDistrict, complaint });
       addDoc({ kind: "form" });
       return { form_downloaded: true };
@@ -154,6 +166,7 @@ export function Home(props: Props) {
       if (mobile.length !== 10) throw new Error("ask for the 10-digit mobile number and read it back first");
       if (!readBack(mobile)) throw new Error("read the mobile number back digit by digit and wait for the worker to say yes first");
       if (homeDistrict.length < 2) throw new Error("ask for the home district and state first");
+      if (!knownName) throw new Error("ask the worker's name and save it with save_profile first; the form needs it");
       await p.onLabourCard({ age, mobile, homeDistrict });
       addDoc({ kind: "labour" });
       const days = labourDays(p.mine);
@@ -169,17 +182,25 @@ export function Home(props: Props) {
     }
     if (name !== "save_entry") throw new Error(`unknown tool ${name}`);
     const { day, site: saidSite, workType, ...fields } = record(raw);
+    const workSite = saidSite?.trim() || told.current.site || p.site;
+    if (!workSite) throw new Error("ask which site they worked at, then read the record back again");
     const date = new Date();
     if (day === "yesterday") date.setDate(date.getDate() - 1);
-    if (!recentSaid.current.some((said) => said.includes(String(fields.agreed)))) {
+    // the read-back is the last thing Gawah said before the yes, give or take a short aside
+    if (!gawahSaid.current.slice(-3).some((said) => said.includes(String(fields.agreed)))) {
       throw new Error("before saving, read back the work, site, hours, rupees agreed and rupees received in one sentence with digits, and wait for the worker to say yes");
     }
     const coords = await where;
     const pendingNow = await p.onLiveSave({
-      date: isoDay(date), site: saidSite?.trim() || site, workType, ...fields, transcript, audioHash,
+      date: isoDay(date), site: workSite, workType, ...fields, transcript, audioHash,
       lat: coords?.latitude ?? null, lng: coords?.longitude ?? null,
     });
     navigator.vibrate?.(180);
+    // the first site a worker records becomes their usual site
+    if (!p.site && !told.current.site) {
+      told.current.site = workSite;
+      p.onProfile({ site: workSite });
+    }
     setView((v) => v && { ...v, pending: pendingNow, fields: { workType, ...fields } });
     return { saved: true, sealed: true, pending_total_rupees: pendingNow };
   }
@@ -189,19 +210,22 @@ export function Home(props: Props) {
 
   /** Voice-to-voice over one WebSocket (Docker / Node server). */
   async function talk() {
-    recentSaid.current = [];
+    gawahSaid.current = [];
+    told.current = {};
     setError("");
     setView(EMPTY_VIEW);
     const where = locate();
     try {
-      session.current = await startLive({ name: agentName, site, today, lang }, {
+      const s = totals(mine);
+      const context = { name: agentName, site, contractor, today, lang, days: String(s.days), pending: String(s.pending) };
+      session.current = await startLive(context, {
         onState: (state) => {
           setState(state);
           if (state === "closed" || state === "error") session.current = null;
         },
-        onUser: (text) => addLine("worker", text),
+        onUser: addWorkerLine,
         onAgent: (text, final) => {
-          if (final) remember(text);
+          if (final) gawahSaid.current.push(text);
           setView((v) => {
             if (!v) return v;
             const last = v.lines.at(-1);
@@ -336,7 +360,7 @@ export function Home(props: Props) {
         </section>
       )}
 
-      {view && <Talk t={t} lang={lang} workerName={workerName} site={site} view={view} onEnd={endTalk} />}
+      {view && <Talk t={t} lang={lang} workerName={workerName || t.me} site={site} view={view} onEnd={endTalk} />}
     </main>
   );
 }

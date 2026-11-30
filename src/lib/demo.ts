@@ -1,6 +1,6 @@
 import type { EntryFields } from "./chain";
 import { isoDay, parse } from "./parse";
-import { SITE, WORKERS } from "./store";
+import { SITE, type Worker } from "./store";
 
 const LAT = 28.6271, LNG = 77.3727;
 
@@ -33,19 +33,21 @@ function entry(worker: string, day: Date, line: string, w: number, hoursOverride
   };
 }
 
-export function demoEntries(today = new Date()): EntryFields[] {
+/** A year of history for the first demo worker and two weeks for the whole demo crew. */
+export function demoEntries(crew: Worker[], today = new Date()): EntryFields[] {
   const out: EntryFields[] = [];
   const dayAgo = (n: number) => { const d = new Date(today); d.setDate(d.getDate() - n); return d; };
+  const [first, second] = crew;
 
-  // Raju's older history: 48 workdays spread over the past year.
-  for (let i = 0; i < 48; i++) out.push(entry("raju", dayAgo(20 + i * 7), LINES[i % LINES.length], 0));
+  // the first worker's older history: 48 workdays spread over the past year.
+  for (let i = 0; i < 48; i++) out.push(entry(first.id, dayAgo(20 + i * 7), LINES[i % LINES.length], 0));
 
   // Last two weeks: the whole crew, with gaps so some days are vouched and some are not.
   for (let n = 14; n >= 1; n--) {
     const line = LINES[n % LINES.length];
-    WORKERS.forEach(({ id }, w) => {
-      if (id !== "raju" && (n + w) % 3 === 0) return;
-      const mismatch = n === 3 && id === "sunita" ? 7 : undefined;
+    crew.forEach(({ id }, w) => {
+      if (id !== first.id && (n + w) % 3 === 0) return;
+      const mismatch = n === 3 && id === second.id ? 7 : undefined;
       out.push(entry(id, dayAgo(n), line, w, mismatch));
     });
   }

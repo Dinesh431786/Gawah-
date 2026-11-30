@@ -2,8 +2,8 @@ import type { Entry } from "../lib/chain";
 import { HELPLINE } from "../lib/helpline";
 import { LABOUR_CARD_DAYS, vouchesFor, type Vouchable } from "../lib/hisaab";
 import { WORK_LABEL, type Lang } from "../lib/i18n";
-import { CONTRACTOR, WORKERS, type Worker } from "../lib/store";
-import { shortDate } from "../lib/format";
+import type { Worker } from "../lib/store";
+import { BLANK, printedName, shortDate, witnessNames } from "../lib/format";
 import { DocHeader, Fact } from "./Statement";
 
 export interface LabourCardDetails {
@@ -15,6 +15,8 @@ export interface LabourCardDetails {
 interface Props {
   lang: Lang;
   worker: Worker;
+  /** Workers on this phone, to name witnesses. */
+  crew: Worker[];
   mine: Entry[];
   all: Vouchable[];
   details: LabourCardDetails;
@@ -22,7 +24,7 @@ interface Props {
 }
 
 /** 90-day work record for construction-worker (BOCW) registration, filled from sealed, crew-witnessed days. */
-export function LabourCardForm({ lang, worker, mine, all, details, today }: Props) {
+export function LabourCardForm({ lang, worker, crew, mine, all, details, today }: Props) {
   const hi = lang === "hi";
   const since = new Date(today);
   since.setFullYear(since.getFullYear() - 1);
@@ -33,7 +35,7 @@ export function LabourCardForm({ lang, worker, mine, all, details, today }: Prop
   const witnessed = days.filter((e) => vouchesFor(e, all).count > 0).length;
   const enough = days.length >= LABOUR_CARD_DAYS;
   const witnessIds = new Set(days.flatMap((e) => vouchesFor(e, all).names));
-  const witnesses = WORKERS.filter((w) => witnessIds.has(w.id));
+  const witnesses = crew.filter((w) => w.name && witnessIds.has(w.id));
 
   const blank = (value: string) => value || "____________";
 
@@ -48,7 +50,7 @@ export function LabourCardForm({ lang, worker, mine, all, details, today }: Prop
 
       <h2 className="mt-5 border-b-2 border-ink pb-1 font-extrabold">{hi ? "1. मज़दूर" : "1. Worker"}</h2>
       <dl className="grid grid-cols-4 gap-4 py-3">
-        <Fact label={hi ? "नाम" : "Name"} value={`${worker.name} (${worker.hiName})`} />
+        <Fact label={hi ? "नाम" : "Name"} value={printedName(worker)} />
         <Fact label={hi ? "उम्र" : "Age"} value={blank(details.age)} />
         <Fact label={hi ? "मोबाइल" : "Mobile"} value={blank(details.mobile)} />
         <Fact label={hi ? "गृह ज़िला" : "Home district"} value={blank(details.homeDistrict)} />
@@ -60,8 +62,8 @@ export function LabourCardForm({ lang, worker, mine, all, details, today }: Prop
         <span>{enough ? (hi ? "90 दिन पूरे" : "90 days met") : hi ? `${LABOUR_CARD_DAYS - days.length} दिन और चाहिए` : `${LABOUR_CARD_DAYS - days.length} more days needed`}</span>
       </div>
       <dl className="grid grid-cols-2 gap-4 py-3">
-        <Fact label={hi ? "ठेकेदार / नियोक्ता" : "Contractor / employer"} value={CONTRACTOR} />
-        <Fact label={hi ? "काम की जगह" : "Work site"} value={worker.site} />
+        <Fact label={hi ? "ठेकेदार / नियोक्ता" : "Contractor / employer"} value={worker.contractor || BLANK} />
+        <Fact label={hi ? "काम की जगह" : "Work site"} value={worker.site || BLANK} />
       </dl>
 
       <table className="w-full border-collapse text-left tabular-nums">
@@ -76,7 +78,7 @@ export function LabourCardForm({ lang, worker, mine, all, details, today }: Prop
         </thead>
         <tbody>
           {days.map((e, i) => {
-            const names = vouchesFor(e, all).names.map((id) => WORKERS.find((w) => w.id === id)?.[hi ? "hiName" : "name"] ?? id);
+            const names = witnessNames(vouchesFor(e, all).names, crew, hi);
             return (
               <tr key={e.id} className="break-inside-avoid border-b border-rule">
                 <td className="py-1 pr-2 text-ink-soft">{i + 1}</td>
@@ -93,8 +95,8 @@ export function LabourCardForm({ lang, worker, mine, all, details, today }: Prop
       <h2 className="mt-6 border-b-2 border-ink pb-1 font-extrabold">{hi ? "3. साथी मज़दूरों की गवाही" : "3. Statement by co-workers"}</h2>
       <p className="mt-2 leading-relaxed">
         {hi
-          ? `हम पुष्टि करते हैं कि ${worker.hiName} ने ऊपर लिखे दिनों में ${worker.site} पर हमारे साथ निर्माण कार्य किया।`
-          : `We confirm that ${worker.name} did construction work with us at ${worker.site} on the days listed above.`}
+          ? `हम पुष्टि करते हैं कि ${worker.hiName || BLANK} ने ऊपर लिखे दिनों में ${worker.site || BLANK} पर हमारे साथ निर्माण कार्य किया।`
+          : `We confirm that ${worker.name || BLANK} did construction work with us at ${worker.site || BLANK} on the days listed above.`}
       </p>
       <div className="mt-4 grid grid-cols-2 gap-8">
         {(witnesses.length ? witnesses.slice(0, 2) : [null, null]).map((w, i) => (

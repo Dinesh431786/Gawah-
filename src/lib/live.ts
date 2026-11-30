@@ -1,5 +1,4 @@
 import { sha256 } from "./chain";
-import type { Lang } from "./i18n";
 
 const RATE = 24000;
 // Start a reply slightly late so small network delays don't chop words.
@@ -37,8 +36,9 @@ const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCode
 const RECONNECTS = 2;
 
 /** Voice-to-voice session with Azure Voice Live through the app's /api/live relay. */
-export async function startLive(params: { name: string; site: string; today: string; lang: Lang }, cb: Callbacks) {
-  const url = new URL(`api/live?${new URLSearchParams(params)}`, location.href);
+/** context: who the worker is and their record so far, which Gawah's instructions are built from on the server. */
+export async function startLive(context: Record<string, string>, cb: Callbacks) {
+  const url = new URL(`api/live?${new URLSearchParams(context)}`, location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 
   const stream = await navigator.mediaDevices.getUserMedia({

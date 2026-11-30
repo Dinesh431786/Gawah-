@@ -20,7 +20,7 @@ import { renderToPdf } from "./lib/docs";
 import { LABOUR_CARD_DAYS, labourDays, totals, type Vouchable } from "./lib/hisaab";
 import { isoDay } from "./lib/parse";
 import { STRINGS, type Lang } from "./lib/i18n";
-import { append, appendMany, loadEntries, loadWorker, resetAll, saveEntries, saveWorker, WORKERS } from "./lib/store";
+import { append, appendMany, crewOf, loadDevice, loadEntries, loadProfile, loadWorker, resetAll, saveEntries, saveProfile, saveWorker, type Profile } from "./lib/store";
 import { say } from "./lib/speech";
 import { anchorPending, forgetMe, listRequests, loadReceipts, restore, siteEntries, thekedarLink, type Receipt, type WageRequest } from "./lib/sync";
 
@@ -37,7 +37,9 @@ export default function App() {
   const [remote, setRemote] = useState<Vouchable[]>([]);
   const [receipts, setReceipts] = useState<Record<string, Receipt>>({});
   const [requests, setRequests] = useState<WageRequest[]>([]);
-  const [workerId, setWorkerId] = useState("raju");
+  const [device, setDevice] = useState("");
+  const [profile, setProfile] = useState<Profile>({ name: "", site: "", contractor: "" });
+  const [workerId, setWorkerId] = useState("");
   const [lang, setLang] = useState<Lang>("hi");
   const [screen, setScreen] = useState<Screen>("home");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -48,7 +50,8 @@ export default function App() {
   const [requestId] = useState(contractorId);
   const [consented, setConsented] = useState(hasConsent);
   const t = STRINGS[lang];
-  const worker = WORKERS.find((w) => w.id === workerId) ?? WORKERS[0];
+  const crew = useMemo(() => crewOf(device, profile), [device, profile]);
+  const worker = crew.find((w) => w.id === workerId) ?? crew[0];
   const mine = useMemo(() => entries.filter((e) => e.worker === worker.id), [entries, worker.id]);
   // Crew entries from other phones (via the server) count for vouching too.
   const all = useMemo(() => {
@@ -58,6 +61,8 @@ export default function App() {
 
   const latest = useRef(entries);
   useEffect(() => { latest.current = entries; }, [entries]);
+  // what the worker told Gawah mid-talk, before React re-renders: a form may be filled in the same turn
+  const profileNow = useRef(profile);
 
   const sync = useCallback(async (list: Entry[], site: string) => {
     setReceipts(await anchorPending(list, await loadReceipts()));
@@ -66,15 +71,19 @@ export default function App() {
 
   useEffect(() => {
     if (requestId) return;
-    Promise.all([loadEntries(), loadWorker()]).then(([list, id]) => {
+    Promise.all([loadEntries(), loadWorker(), loadDevice(), loadProfile()]).then(([list, id, dev, me]) => {
+      const current = crewOf(dev, me).find((w) => w.id === id) ?? crewOf(dev, me)[0];
+      profileNow.current = me;
       setEntries(list);
-      setWorkerId(id);
-      void sync(list, WORKERS.find((w) => w.id === id)?.site ?? WORKERS[0].site);
+      setDevice(dev);
+      setProfile(me);
+      setWorkerId(current.id);
+      void sync(list, current.site);
     });
   }, [requestId, sync]);
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
-  useEffect(() => { if (!requestId) void listRequests(workerId).then(setRequests); }, [workerId, requestId]);
+  useEffect(() => { if (!requestId && workerId) void listRequests(workerId).then(setRequests); }, [workerId, requestId]);
 
   // Jakob's law: the phone's back button closes the menu or returns to the previous screen instead of leaving the app.
   useEffect(() => {
@@ -98,6 +107,23 @@ export default function App() {
 
   const switchWorker = (id: string) => { setWorkerId(id); void saveWorker(id); };
 
+  const storeProfile = (next: Profile) => {
+    profileNow.current = next;
+    setProfile(next);
+    void saveProfile(next);
+  };
+  /** Keeps what the worker said about themselves; blank answers never erase what is known. */
+  const updateProfile = (said: Partial<Profile>) => {
+    const next = { ...profileNow.current };
+    for (const key of ["name", "site", "contractor"] as const) {
+      const value = said[key]?.trim();
+      if (value) next[key] = value.slice(0, 60);
+    }
+    storeProfile(next);
+  };
+  /** The current worker with everything they have said so far. */
+  const current = () => crewOf(device, profileNow.current).find((w) => w.id === worker.id) ?? worker;
+
   const save = async (d: Draft) => {
     const id = crypto.randomUUID();
     const next = await append(latest.current, { ...d, id, worker: worker.id, createdAt: new Date().toISOString() });
@@ -109,19 +135,22 @@ export default function App() {
 
   const makePdf = async () => {
     const { ok } = await verifyChain(latest.current);
-    await renderToPdf(<Statement t={t} lang={lang} worker={worker} mine={mine} all={all} receipts={receipts} chainOk={ok} />, pdfName("Hisaab", worker));
+    const w = current();
+    await renderToPdf(<Statement t={t} lang={lang} worker={w} mine={mine} all={all} receipts={receipts} chainOk={ok} />, pdfName("Hisaab", w));
   };
 
   const makeComplaint = async (details: ComplaintDetails) => {
     const [{ ok }, requests] = await Promise.all([verifyChain(latest.current), listRequests(worker.id)]);
+    const w = current();
     await renderToPdf(
-      <ComplaintForm lang={lang} worker={worker} mine={mine} all={all} requests={requests} details={details} chainOk={ok} today={new Date()} />,
-      pdfName("Shikayat", worker),
+      <ComplaintForm lang={lang} worker={w} crew={crew} mine={mine} all={all} requests={requests} details={details} chainOk={ok} today={new Date()} />,
+      pdfName("Shikayat", w),
     );
   };
 
   const makeLabourCard = async (details: LabourCardDetails = { age: "", mobile: "", homeDistrict: "" }) => {
-    await renderToPdf(<LabourCardForm lang={lang} worker={worker} mine={mine} all={all} details={details} today={new Date()} />, pdfName("LabourCard", worker));
+    const w = current();
+    await renderToPdf(<LabourCardForm lang={lang} worker={w} crew={crew} mine={mine} all={all} details={details} today={new Date()} />, pdfName("LabourCard", w));
   };
 
   const restoreMine = async () => {
@@ -132,6 +161,7 @@ export default function App() {
 
   const forgetMine = async () => {
     await forgetMe(worker.id);
+    if (worker.id === crew[0].id) storeProfile({ name: "", site: "", contractor: "" });
     const rest = latest.current.filter((e) => e.worker !== worker.id);
     await saveEntries(rest);
     update(rest);
@@ -181,10 +211,10 @@ export default function App() {
       </header>
 
       {screen === "home" ? (
-        <Home t={t} lang={lang} mine={mine} site={worker.site}
-          workerName={worker.name} spokenName={worker.hiName} micAsk={micAsk} onMicTaken={() => setMicAsk(false)} onHeard={setDraft} onLiveSave={save}
+        <Home t={t} lang={lang} mine={mine} site={worker.site} contractor={worker.contractor}
+          workerName={worker.name} spokenName={worker.hiName} onProfile={updateProfile} micAsk={micAsk} onMicTaken={() => setMicAsk(false)} onHeard={setDraft} onLiveSave={save}
           onVoiceAvailable={setVoiceOk}
-          onMakePdf={makePdf} onComplaint={makeComplaint} onLabourCard={makeLabourCard} onThekedarLink={() => thekedarLink(worker, mine)} />
+          onMakePdf={makePdf} onComplaint={makeComplaint} onLabourCard={makeLabourCard} onThekedarLink={() => thekedarLink(current(), mine)} />
       ) : (
         <Hisaab t={t} lang={lang} worker={worker} mine={mine} all={all} local={entries} receipts={receipts} freshId={freshId}
           requests={requests} onRequestsChanged={async () => setRequests(await listRequests(worker.id))}
@@ -195,9 +225,9 @@ export default function App() {
       {bar}
 
       {menuOpen && (
-        <Menu t={t} lang={lang} workerId={worker.id} onLang={setLang} onWorker={switchWorker} onClose={back}
-          onDemo={async () => update(await appendMany(demoEntries()))}
-          onReset={async () => { await resetAll(); update([]); switchWorker("raju"); }}
+        <Menu t={t} lang={lang} crew={crew} workerId={worker.id} onLang={setLang} onWorker={switchWorker} onClose={back}
+          onDemo={async () => update(await appendMany(demoEntries(crew.slice(1))))}
+          onReset={async () => { await resetAll(); storeProfile({ name: "", site: "", contractor: "" }); update([]); switchWorker(crew[0].id); }}
           onPolicy={openPolicy} onForget={forgetMine} />
       )}
       {draft && <Confirm t={t} lang={lang} draft={draft} onSave={save} onRetry={() => setDraft(null)} />}

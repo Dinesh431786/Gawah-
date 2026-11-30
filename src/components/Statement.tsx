@@ -1,10 +1,10 @@
 import { ShieldCheck, ShieldX } from "lucide-react";
 import { forwardRef } from "react";
 import type { Entry } from "../lib/chain";
-import { shortDate, shortHash } from "../lib/format";
+import { BLANK, printedName, shortDate, shortHash } from "../lib/format";
 import { LABOUR_CARD_DAYS, labourDays, totals, vouchesFor, type Vouchable } from "../lib/hisaab";
 import { rupees, WORK_LABEL, type Lang, type Strings } from "../lib/i18n";
-import { CONTRACTOR, type Worker } from "../lib/store";
+import type { Worker } from "../lib/store";
 import type { Receipt } from "../lib/sync";
 import { HELPLINE } from "../lib/helpline";
 import { LogoMark } from "./Logo";
@@ -66,9 +66,9 @@ export const Statement = forwardRef<HTMLElement, StatementProps>(function Statem
       />
 
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 py-4 sm:grid-cols-4">
-        <Fact label={hi ? "मज़दूर" : "Worker"} value={`${worker.name} (${worker.hiName})`} />
-        <Fact label={hi ? "ठेकेदार" : "Contractor"} value={CONTRACTOR} />
-        <Fact label={t.site} value={worker.site} />
+        <Fact label={hi ? "मज़दूर" : "Worker"} value={printedName(worker)} />
+        <Fact label={hi ? "ठेकेदार" : "Contractor"} value={worker.contractor || BLANK} />
+        <Fact label={t.site} value={worker.site || BLANK} />
         <Fact label={hi ? "अवधि" : "Period"} value={rows.length ? `${shortDate(rows[0].date)} – ${shortDate(rows.at(-1)!.date)}` : "—"} />
       </dl>
 

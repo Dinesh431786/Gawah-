@@ -18,4 +18,24 @@ export const shortHash = (hash: string) => `${hash.slice(0, 6)}…${hash.slice(-
 export const shortDate = (date: string) =>
   at(date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "2-digit" });
 
-export const pdfName = (kind: string, worker: Worker) => `Gawah-${kind}-${worker.name}-${new Date().toISOString().slice(0, 10)}.pdf`;
+export const pdfName = (kind: string, worker: Worker) =>
+  `Gawah-${kind}${worker.name ? `-${worker.name.replace(/\s+/g, "-")}` : ""}-${new Date().toISOString().slice(0, 10)}.pdf`;
+
+/** A line to fill by hand where a document needs something the worker has not told Gawah yet. */
+export const BLANK = "____________";
+
+/** A worker's name on documents: both scripts when they differ, a blank line when not known yet. */
+export const printedName = (w: Worker) => (!w.name ? BLANK : w.name === w.hiName ? w.name : `${w.name} (${w.hiName})`);
+
+/** Witnesses from this phone by name; witnesses on other phones are only counted, their names never leave their phone. */
+export function witnessNames(ids: Iterable<string>, crew: Worker[], hi: boolean): string[] {
+  const names: string[] = [];
+  let others = 0;
+  for (const id of new Set(ids)) {
+    const w = crew.find((c) => c.id === id);
+    if (w?.name) names.push(hi ? w.hiName : w.name);
+    else others++;
+  }
+  if (others) names.push(hi ? `${others} साथी, दूसरे फ़ोन से` : `${others} co-worker${others > 1 ? "s" : ""} on other phones`);
+  return names;
+}

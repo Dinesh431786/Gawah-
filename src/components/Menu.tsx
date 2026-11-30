@@ -1,11 +1,13 @@
 import { Check, Database, FileText, RotateCcw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import type { Lang, Strings } from "../lib/i18n";
-import { WORKERS } from "../lib/store";
+import type { Worker } from "../lib/store";
 
 interface Props {
   t: Strings;
   lang: Lang;
+  /** The phone's owner first, then the demo crew. */
+  crew: Worker[];
   workerId: string;
   onLang: (lang: Lang) => void;
   onWorker: (id: string) => void;
@@ -17,7 +19,7 @@ interface Props {
 }
 
 /** Everything secondary lives here, grouped, so the main screens keep one job each. */
-export function Menu({ t, lang, workerId, onLang, onWorker, onDemo, onReset, onPolicy, onForget, onClose }: Props) {
+export function Menu({ t, lang, crew, workerId, onLang, onWorker, onDemo, onReset, onPolicy, onForget, onClose }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState("");
   const act = (fn: () => void) => () => { fn(); onClose(); };
@@ -54,8 +56,10 @@ export function Menu({ t, lang, workerId, onLang, onWorker, onDemo, onReset, onP
 
         {group(t.switchWorker)}
         <ul className="grid gap-1.5">
-          {WORKERS.map((w) => (
-            <li key={w.id}>{choice(w.id === workerId, <>{lang === "hi" ? w.hiName : w.name} <span className="font-normal text-ink-soft">{lang === "hi" ? w.name : w.hiName}</span></>, act(() => onWorker(w.id)))}</li>
+          {crew.map((w, i) => (
+            <li key={w.id}>{choice(w.id === workerId, i === 0
+              ? <>{t.me} {w.name && <span className="font-normal text-ink-soft">{w.name}</span>}</>
+              : <>{lang === "hi" ? w.hiName : w.name} <span className="font-normal text-ink-soft">{lang === "hi" ? w.name : w.hiName}</span></>, act(() => onWorker(w.id)))}</li>
           ))}
         </ul>
         <p className="mt-2 text-sm text-ink-soft">{t.demoNote}</p>

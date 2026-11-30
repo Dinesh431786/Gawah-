@@ -76,10 +76,10 @@ export async function thekedarLink(worker: Worker, mine: Entry[]): Promise<strin
   const week = mine.filter((e) => e.date >= isoDate(from));
   const r = await createRequest({ worker: worker.id, name: worker.name, site: worker.site, from: isoDate(from), to: isoDate(to), totals: totals(week) });
   const link = `${location.origin}${location.pathname}#/c/${r.id}`;
-  const text = `${worker.hiName} का हिसाब (${r.from} से ${r.to}): ${r.totals.days} दिन, बाकी ${rupees(r.totals.pending)}। कृपया देखकर हाँ या ना बताएँ: ${link}
+  const text = `${worker.hiName ? `${worker.hiName} का` : "मेरा"} हिसाब (${r.from} से ${r.to}): ${r.totals.days} दिन, बाकी ${rupees(r.totals.pending)}। कृपया देखकर हाँ या ना बताएँ: ${link}
 
 `
-    + `${worker.name}'s wages ${r.from} to ${r.to}: ${rupees(r.totals.pending)} pending. Please confirm: ${link}`;
+    + `${worker.name ? `${worker.name}'s` : "My"} wages ${r.from} to ${r.to}: ${rupees(r.totals.pending)} pending. Please confirm: ${link}`;
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
