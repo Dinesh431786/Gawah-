@@ -53,6 +53,8 @@ Even when a worker reaches a helpline, the case often stalls on evidence. India 
 
 **Try it online:** [gawah-eight.vercel.app](https://gawah-eight.vercel.app). Open it in Chrome and allow the microphone. With server keys it runs the live voice-to-voice agent; without them, the keyless mode below.
 
+**Demo video (2:40):** [youtu.be/XqdDUR8KS-U](https://youtu.be/XqdDUR8KS-U)
+
 ### Prerequisites
 
 - **Docker** with Docker Compose, **or** **Node.js 22+** and npm
