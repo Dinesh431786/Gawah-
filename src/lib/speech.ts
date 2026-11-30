@@ -108,6 +108,16 @@ export async function hear(lang: Lang, { maxMs = 20000, keepAudio = true } = {})
   return { done, stop: session.stop };
 }
 
+let reading = 0;
+let playing: HTMLAudioElement | null = null;
+/** Stops whatever the app is reading aloud, including a reading still being fetched, so it never talks over the worker. */
+export function hush() {
+  reading++;
+  playing?.pause();
+  playing = null;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
 function browserSay(text: string, lang: Lang): Promise<void> {
   return new Promise((resolve) => {
     if (!("speechSynthesis" in window)) return resolve();
@@ -122,6 +132,8 @@ function browserSay(text: string, lang: Lang): Promise<void> {
 
 /** Speaks text. Uses the Azure Hindi voice when available, else the browser voice. */
 export async function say(text: string, lang: Lang): Promise<void> {
+  hush();
+  const mine = reading;
   if (await azureReady()) {
     try {
       const res = await fetch("api/tts", {
@@ -130,10 +142,13 @@ export async function say(text: string, lang: Lang): Promise<void> {
         body: JSON.stringify({ text, lang }),
       });
       if (!res.ok) throw new Error(String(res.status));
-      const url = URL.createObjectURL(await res.blob());
+      const blob = await res.blob();
+      if (mine !== reading) return;
+      const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
+      playing = audio;
       await new Promise<void>((resolve) => {
-        audio.onended = audio.onerror = () => resolve();
+        audio.onended = audio.onerror = audio.onpause = () => resolve();
         audio.play().catch(() => resolve());
       });
       URL.revokeObjectURL(url);
@@ -142,6 +157,7 @@ export async function say(text: string, lang: Lang): Promise<void> {
       azureFailed(err);
     }
   }
+  if (mine !== reading) return;
   return browserSay(text, lang);
 }
 

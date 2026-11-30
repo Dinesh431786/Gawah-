@@ -10,7 +10,7 @@ import { startLive, type LiveState, type SaveArgs } from "../lib/live";
 import type { ComplaintDetails } from "./ComplaintForm";
 import type { LabourCardDetails } from "./LabourCardForm";
 import { isoDay, parse, type WorkType } from "../lib/parse";
-import { agentReady, azureReady, canListen, hear, liveReady, say } from "../lib/speech";
+import { agentReady, azureReady, canListen, hear, hush, liveReady, say } from "../lib/speech";
 import type { Draft } from "./Confirm";
 import { Talk, type TalkView } from "./Talk";
 
@@ -339,6 +339,7 @@ export function Home(props: Props) {
   async function toggle() {
     if (view || starting.current) return;
     if (stop) return stop();
+    hush();
     // decided on every tap: a screen that has just opened must never fall back to the no-key parser while a key is set
     starting.current = true;
     const [azure, liveOn, agentOn] = await Promise.all([azureReady(), liveReady(), agentReady()]).finally(() => { starting.current = false; });
