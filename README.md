@@ -66,7 +66,7 @@ cd Gawah-
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. To enable Azure voice, put your values in a `.env` file next to `docker-compose.yml` before starting; Compose picks them up automatically.
+Open **http://localhost:3000**. No `.env` is needed; a copy of `.env.example` with its placeholders left in also runs without keys. If port 3000 is already in use, run `GAWAH_PORT=8080 docker compose up` (PowerShell: `$env:GAWAH_PORT=8080; docker compose up`) and open http://localhost:8080. To enable Azure voice, put your values in a `.env` file next to `docker-compose.yml` before starting; Compose picks them up automatically.
 
 ### Option 2 — Node.js
 

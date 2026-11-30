@@ -12,8 +12,14 @@ function listener(env) {
   return model === "azure-speech" ? { model, language: "hi-IN" } : { model, phrase_list: PHRASES };
 }
 
+/** The Azure key, or "" while .env still holds the placeholder copied from .env.example. */
+export function azureKey(env) {
+  const key = String(env.AZURE_SPEECH_KEY ?? "").trim();
+  return /^your[-_]/i.test(key) ? "" : key;
+}
+
 export function liveConfig(env) {
-  const { AZURE_SPEECH_KEY: key, AZURE_VOICELIVE_ENDPOINT: endpoint } = env;
+  const key = azureKey(env), endpoint = env.AZURE_VOICELIVE_ENDPOINT;
   if (!key || !endpoint) return null;
   const host = endpoint.replace(/^\w+:\/\//, "").replace(/\/+$/, "");
   const model = encodeURIComponent(env.AZURE_VOICELIVE_MODEL || "gpt-realtime-2.1");

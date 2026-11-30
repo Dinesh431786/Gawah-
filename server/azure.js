@@ -1,5 +1,5 @@
 // Azure MAI speech proxy. The key stays on the server; the browser only calls /api/*.
-import { liveConfig } from "./live.js";
+import { azureKey, liveConfig } from "./live.js";
 
 const PHRASES = [
   "ठेकेदार", "ढलाई", "चिनाई", "सरिया", "शटरिंग", "प्लास्टर", "खर्ची", "दिहाड़ी", "मजदूरी", "घंटे", "तय", "मिला",
@@ -9,7 +9,7 @@ const VOICES = { hi: "hi-IN-KunalNeural", en: "en-IN-Priya:MAI-Voice-2.1-Flash" 
 
 /** One-shot speech (MAI-Transcribe + Azure voice). The resource's own endpoint works, so the Voice Live endpoint is enough. */
 export function azureConfig(env) {
-  const { AZURE_SPEECH_KEY: key, AZURE_SPEECH_REGION: region } = env;
+  const key = azureKey(env), region = env.AZURE_SPEECH_REGION;
   const endpoint = (env.AZURE_SPEECH_ENDPOINT || env.AZURE_VOICELIVE_ENDPOINT || (region ? `https://${region}.api.cognitive.microsoft.com` : "")).replace(/\/+$/, "");
   if (!key || !endpoint) return null;
   return {

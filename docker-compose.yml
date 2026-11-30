@@ -2,7 +2,8 @@ services:
   gawah:
     build: .
     ports:
-      - "3000:3000"
+      # GAWAH_PORT=8080 docker compose up, if port 3000 is taken
+      - "${GAWAH_PORT:-3000}:3000"
     environment:
       AZURE_SPEECH_KEY: ${AZURE_SPEECH_KEY:-}
       AZURE_VOICELIVE_ENDPOINT: ${AZURE_VOICELIVE_ENDPOINT:-}
