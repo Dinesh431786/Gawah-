@@ -51,7 +51,11 @@ export function playReply(b64: string): { done: Promise<void>; stop: () => void 
   source.connect(ctx.destination);
   let finish = () => {};
   const done = new Promise<void>((resolve) => { finish = resolve; });
-  source.onended = () => { void ctx.close(); finish(); };
+  // the timer ends the turn even if the phone never reports the end of playback
+  const end = () => { clearTimeout(timer); void ctx.close().catch(() => {}); finish(); };
+  const timer = setTimeout(end, buffer.duration * 1000 + 1500);
+  source.onended = end;
+  void ctx.resume();
   source.start();
-  return { done, stop: () => { try { source.stop(); } catch { finish(); } } };
+  return { done, stop: () => { try { source.stop(); } catch { /* not started */ } end(); } };
 }

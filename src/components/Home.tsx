@@ -73,7 +73,7 @@ export function Home(props: Props) {
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
   const [live, setLive] = useState(false);
-  const [agent, setAgent] = useState(false);
+  const starting = useRef(false);
   const [notice, setNotice] = useState<{ text: string; href?: string; label?: string; icon?: "call" | "whatsapp" } | null>(null);
   const [voiceOk, setVoiceOk] = useState(canListen);
   const [view, setView] = useState<TalkView | null>(null);
@@ -88,9 +88,8 @@ export function Home(props: Props) {
   const labour = labourDays(mine);
 
   useEffect(() => {
-    Promise.all([azureReady(), liveReady(), agentReady()]).then(([azure, liveOn, agentOn]) => {
+    Promise.all([azureReady(), liveReady()]).then(([azure, liveOn]) => {
       setLive(liveOn);
-      setAgent(agentOn && canListen);
       const ok = azure || liveOn || canListen;
       setVoiceOk(ok);
       onVoiceAvailable(ok);
@@ -338,10 +337,13 @@ export function Home(props: Props) {
   }
 
   async function toggle() {
-    if (view) return;
+    if (view || starting.current) return;
     if (stop) return stop();
-    if (live) return talk();
-    if (agent) return turnTalk();
+    // decided on every tap: a screen that has just opened must never fall back to the no-key parser while a key is set
+    starting.current = true;
+    const [azure, liveOn, agentOn] = await Promise.all([azureReady(), liveReady(), agentReady()]).finally(() => { starting.current = false; });
+    if (liveOn) return talk();
+    if (agentOn && (azure || canListen)) return turnTalk();
     setError("");
     try {
       const s = await hear(lang);

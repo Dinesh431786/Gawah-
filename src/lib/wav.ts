@@ -22,8 +22,10 @@ function encodeWav(chunks: Float32Array[], rate: number): Blob {
 
 /** Records 16 kHz mono WAV; stops after a pause once speech was heard, after 8 s with no speech, or at maxMs. */
 export async function recordWav(maxMs: number, silenceMs = 1600) {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  // Gawah never speaks while listening, so no echo cancelling: on Android it switches the phone to call audio
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
   const ctx = new AudioContext();
+  void ctx.resume();
   const source = ctx.createMediaStreamSource(stream);
   const node = ctx.createScriptProcessor(4096, 1, 1);
   const chunks: Float32Array[] = [];
@@ -35,6 +37,7 @@ export async function recordWav(maxMs: number, silenceMs = 1600) {
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    clearTimeout(limit);
     node.disconnect();
     source.disconnect();
     stream.getTracks().forEach((t) => t.stop());
@@ -53,5 +56,7 @@ export async function recordWav(maxMs: number, silenceMs = 1600) {
   };
   source.connect(node);
   node.connect(ctx.destination);
+  // hard limit even if the audio graph never runs
+  const limit = setTimeout(stop, maxMs);
   return { done, stop };
 }
