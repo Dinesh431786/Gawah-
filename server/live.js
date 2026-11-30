@@ -229,6 +229,20 @@ function relay(browser, cfg, params) {
   });
 }
 
+const SESSIONS_PER_MINUTE = 20;
+const opened = new Map();
+
+/** A person opens a few voice sessions a minute, reconnects included; many more is someone running up the Azure bill. */
+function tooMany(req) {
+  const ip = String(req.headers["x-forwarded-for"] ?? req.socket?.remoteAddress ?? "").split(",")[0].trim();
+  const now = Date.now();
+  const hits = (opened.get(ip) ?? []).filter((t) => now - t < 60000);
+  hits.push(now);
+  opened.set(ip, hits);
+  if (opened.size > 5000) opened.clear();
+  return hits.length > SESSIONS_PER_MINUTE;
+}
+
 export function attachLive(httpServer, env) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
   httpServer.on("upgrade", (req, socket, head) => {
@@ -237,6 +251,10 @@ export function attachLive(httpServer, env) {
     const cfg = liveConfig(env);
     if (!cfg) {
       socket.end("HTTP/1.1 503 Service Unavailable\r\n\r\n");
+      return;
+    }
+    if (tooMany(req)) {
+      socket.end("HTTP/1.1 429 Too Many Requests\r\n\r\n");
       return;
     }
     wss.handleUpgrade(req, socket, head, (browser) => relay(browser, cfg, url.searchParams));

@@ -91,7 +91,7 @@ npm start          # http://localhost:3000
 ## Using the app
 
 1. **Consent.** On first launch, read (or tap **पढ़कर सुनाओ** to hear) how Gawah handles data, then tap **मैं समझ गया, शुरू करें**.
-2. **Load demo data.** Tap **मेनू → डेमो डेटा लोड करें** to load a crew of five workers at *Green Mall site, Sector 62*: two weeks of crew entries plus Raju's older history.
+2. **Load demo data.** Tap **मेनू → डेमो डेटा लोड करें** to load a crew of five workers at *Green Mall site, Sector 62*: two weeks of crew entries plus Raju's older history; pick **राजू** in the menu to see it. **मैं** (Me) is the phone's own worker: Gawah asks your name and site by voice when a record or form needs them.
 3. **Record a day.** Tap the yellow mic and say, for example:
 
    > आज ग्रीन मॉल साइट पे ढलाई की, 10 घंटे, 600 तय थे, कुछ नहीं मिला
@@ -207,10 +207,12 @@ npm run build
 
 **Limitations**
 - Gawah is the worker's own organised record for a helpline, union or labour officer — not an official certificate or court evidence on its own.
-- The demo plays five workers on one phone; in real use each worker has their own phone and the server matches them.
+- Five demo workers in the menu show crew witnessing on one phone; in real use each worker has their own phone, and every phone keeps its own records on the server.
 - Welfare amounts and labour-card rules differ by state; generated forms are drafts the worker signs and submits.
 
 **Roadmap**
+- Scheme and insurance assistant by voice: e-Shram registration, PM-SYM pension, PM Suraksha Bima Yojana and welfare-board claims, using the sealed record as proof of work
+- Minimum-wage check against the state rate for the work, and referral letters for free legal aid (District Legal Services Authority)
 - Joint crew complaint: one case for every unpaid worker at a site, with each worker's consent
 - Missed-call / IVR access for keypad phones
 - More languages (Bhojpuri, Bengali, Odia, Marathi)
