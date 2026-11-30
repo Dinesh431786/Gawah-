@@ -16,7 +16,7 @@ export function liveConfig(env) {
   const { AZURE_SPEECH_KEY: key, AZURE_VOICELIVE_ENDPOINT: endpoint } = env;
   if (!key || !endpoint) return null;
   const host = endpoint.replace(/^\w+:\/\//, "").replace(/\/+$/, "");
-  const model = encodeURIComponent(env.AZURE_VOICELIVE_MODEL || "gpt-4.1-mini");
+  const model = encodeURIComponent(env.AZURE_VOICELIVE_MODEL || "gpt-realtime-2.1");
   return {
     key,
     url: `wss://${host}/voice-live/realtime?api-version=${API_VERSION}&model=${model}`,
@@ -81,7 +81,7 @@ function instructions({ name, site, today, lang }) {
     ? "Speak short, simple Indian English."
     : "Speak short, simple Hindi written in Devanagari (देवनागरी), never in Roman letters; common words like साइट or शटरिंग are fine in Devanagari.";
   const appLang = lang === "en" ? "English" : "Hindi";
-  const language = `Language rule, above all others: the app is set to ${appLang}, so greet and start in ${appLang}. After that, reply in the language of the worker's most recent message. In English, use only English words (say rupees, received, pending; never रुपये, मिला or जी). In Hindi, use Devanagari. Keep that language after tools return, until the worker switches or asks for the other one. If they ask to talk in English or Hindi, write that very reply in the language they asked for. Only Hindi and English are available; say so if they ask for another language.`;
+  const language = `Language rule, above all others: the app is set to ${appLang}, so greet and start in ${appLang}. After that, reply in the language of the worker's most recent message. In English, use only English words (say rupees, received, pending; never रुपये, मिला, जी or ji). In Hindi, use Devanagari. Keep that language after tools return, until the worker switches or asks for the other one. If they ask to talk in English or Hindi, write that very reply in the language they asked for. Only Hindi and English are available; say so if they ask for another language.`;
   return `You are Gawah, a friendly voice assistant for one daily-wage construction worker in India. Talk like a kind, helpful person on their side, never like a menu or a form. You keep the worker's own record of work and wages, sealed the same day, and help turn it into a complaint, a labour-card form or a call for help. The worker may not read, so everything happens by voice.
 Worker: ${name || "unknown"}. Usual site: ${site || "unknown"}. Today: ${today || "today"}.
 
@@ -89,6 +89,7 @@ ${language}
 
 How to speak
 - ${style} Keep every reply to one or two short sentences.
+- Never announce what you are about to do (I will read it back, saving now, let me check); do it: say the read-back itself, or call the tool.
 - Write amounts and hours as plain digits without commas (31600, not 31,600) and say रुपये in Hindi or rupees in English, never the ₹ sign.
 - Never write । or . or ... because the voice reads them aloud as "dot". Join sentences with a comma, end questions with ?, and a polite जी can close a statement.
 
@@ -140,18 +141,6 @@ Other tasks
 - Never tell the worker to press a button unless you called the tool that shows it in this conversation: show_helpline for the green call button, ask_thekedar for the green WhatsApp button.`;
 }
 
-/** Session for the turn-by-turn agent (/api/agent): the same instructions, tools and voice, text in, voice out. */
-export function agentSession(cfg, params) {
-  return {
-    modalities: ["text", "audio"],
-    instructions: instructions(params),
-    turn_detection: null,
-    voice: { name: cfg.voice, type: "azure-standard" },
-    tools: TOOLS,
-    tool_choice: "auto",
-  };
-}
-
 function sessionConfig(cfg, params) {
   return {
     modalities: ["text", "audio"],
@@ -167,15 +156,30 @@ function sessionConfig(cfg, params) {
   };
 }
 
+/** The browser may stream audio, ask for replies and add tool results or the talk so far, never instructions. */
+function allowed(msg) {
+  if (!FROM_BROWSER.has(msg?.type)) return false;
+  if (msg.type !== "conversation.item.create") return true;
+  const { type, role } = msg.item ?? {};
+  return type === "function_call_output" || (type === "message" && (role === "user" || role === "assistant"));
+}
+
 function relay(browser, cfg, params) {
   const azure = new WebSocket(cfg.url, { headers: { "api-key": cfg.key } });
+  // conversation items sent before the session is ready are dropped, so hold them until it is
   const queued = [];
-  azure.on("open", () => {
-    azure.send(JSON.stringify({ type: "session.update", session: sessionConfig(cfg, params) }));
-    azure.send(JSON.stringify({ type: "response.create" }));
-    queued.splice(0).forEach((m) => azure.send(m));
+  let ready = false;
+  azure.on("open", () => azure.send(JSON.stringify({ type: "session.update", session: sessionConfig(cfg, params) })));
+  azure.on("message", (data) => {
+    const text = data.toString();
+    if (!ready && JSON.parse(text).type === "session.updated") {
+      ready = true;
+      // a resumed talk replays what was said instead of greeting again
+      if (!params.get("resume")) azure.send(JSON.stringify({ type: "response.create" }));
+      queued.splice(0).forEach((m) => azure.send(m));
+    }
+    if (browser.readyState === WebSocket.OPEN) browser.send(text);
   });
-  azure.on("message", (data) => browser.readyState === WebSocket.OPEN && browser.send(data.toString()));
   azure.on("close", (code, reason) => {
     if (browser.readyState === WebSocket.OPEN) console.warn("[gawah] voice live ended the session:", code, reason.toString());
     browser.close();
@@ -186,11 +190,11 @@ function relay(browser, cfg, params) {
   });
   browser.on("message", (data) => {
     const text = data.toString();
-    let type;
-    try { ({ type } = JSON.parse(text)); } catch { return; }
-    if (!FROM_BROWSER.has(type)) return;
-    if (azure.readyState === WebSocket.OPEN) azure.send(text);
-    else queued.push(text);
+    let msg;
+    try { msg = JSON.parse(text); } catch { return; }
+    if (!allowed(msg)) return;
+    if (!ready) queued.push(text);
+    else if (azure.readyState === WebSocket.OPEN) azure.send(text);
   });
   browser.on("close", (code) => {
     if (code !== 1000 && code !== 1005) console.warn("[gawah] app connection dropped:", code);

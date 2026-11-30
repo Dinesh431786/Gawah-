@@ -1,13 +1,11 @@
 // Vercel function: the same /api as server.js, with the ledger kept in a private Vercel Blob.
-// Vercel cannot hold the /api/live WebSocket, so Gawah talks turn by turn through /api/agent.
+// The /api/live WebSocket has its own function, api/live.js.
 import { get, put } from "@vercel/blob";
-import { agentHandler } from "../server/agent.js";
 import { azureHandler } from "../server/azure.js";
 import { emptyDb, ledgerFrom, ledgerHandler } from "../server/ledger.js";
 
 const KEY = "ledger/gawah.json";
-const agent = agentHandler(process.env);
-const speech = azureHandler(process.env, { websockets: false });
+const speech = azureHandler(process.env);
 
 async function loadDb() {
   const found = await get(KEY, { access: "private", useCache: false });
@@ -22,10 +20,10 @@ export default async function handler(req, res) {
     url.searchParams.delete("path");
     req.url = `/api/${path}${url.search}`;
   }
-  const fallback = () => agent(req, res, () => speech(req, res, () => {
+  const fallback = () => speech(req, res, () => {
     res.writeHead(404, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "not found" }));
-  }));
+  });
   if (!/^\/api\/(anchor|verify|site|backup|forget|requests)\b/.test(req.url)) return fallback();
   const db = await loadDb();
   let saving = null;

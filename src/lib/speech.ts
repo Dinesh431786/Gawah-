@@ -17,21 +17,19 @@ const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpee
 const BrowserRecognition = w.SpeechRecognition ?? w.webkitSpeechRecognition;
 export const canListen = Boolean(BrowserRecognition);
 
-let health: Promise<{ azure: boolean; live: boolean; agent: boolean }> | null = null;
+let health: Promise<{ azure: boolean; live: boolean }> | null = null;
 // a failed check is not kept, so one network blip never sends every later tap past the agent
 const status = () =>
   (health ??= fetch("api/health")
-    .then((r): Promise<{ azure?: boolean; live?: boolean; agent?: boolean }> => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-    .then((d) => ({ azure: Boolean(d.azure), live: Boolean(d.live), agent: Boolean(d.agent) }))
-    .catch(() => { health = null; return { azure: false, live: false, agent: false }; }));
+    .then((r): Promise<{ azure?: boolean; live?: boolean }> => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    .then((d) => ({ azure: Boolean(d.azure), live: Boolean(d.live) }))
+    .catch(() => { health = null; return { azure: false, live: false }; }));
 
 let azure: Promise<boolean> | null = null;
 /** True when the server has an Azure key (MAI-Transcribe + Azure voice); otherwise the browser's speech is used. */
 export const azureReady = () => azure ?? status().then((s) => s.azure);
 /** True when Azure Voice Live is configured for voice-to-voice conversation. */
 export const liveReady = () => status().then((s) => s.live);
-/** True when the turn-by-turn agent (/api/agent) is available, e.g. on hosts without WebSockets. */
-export const agentReady = () => status().then((s) => s.agent);
 
 function azureFailed(err: unknown) {
   console.warn("Gawah: Azure speech failed, using browser speech from now on.", err);

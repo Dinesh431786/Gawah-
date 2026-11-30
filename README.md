@@ -51,7 +51,7 @@ Even when a worker reaches a helpline, the case often stalls on evidence. India 
 
 ## Quick start
 
-**Try it online:** [gawah-eight.vercel.app](https://gawah-eight.vercel.app). Open it in Chrome and allow the microphone. With server keys it runs the turn-by-turn agent; without them, the keyless mode below. Live voice-to-voice runs with Docker or Node.
+**Try it online:** [gawah-eight.vercel.app](https://gawah-eight.vercel.app). Open it in Chrome and allow the microphone. With server keys it runs the live voice-to-voice agent; without them, the keyless mode below.
 
 ### Prerequisites
 
@@ -119,7 +119,7 @@ Copy `.env.example` to `.env` and fill in what you need. Every variable is optio
 |---|---|
 | `AZURE_SPEECH_KEY` | Key of your Azure AI Foundry / Speech resource |
 | `AZURE_VOICELIVE_ENDPOINT` | Foundry resource endpoint, e.g. `https://<name>.services.ai.azure.com` — enables voice-to-voice |
-| `AZURE_VOICELIVE_MODEL` | Conversation model (default `gpt-4.1-mini`) |
+| `AZURE_VOICELIVE_MODEL` | Conversation model (default `gpt-realtime-2.1`) |
 | `AZURE_VOICELIVE_VOICE` | Hindi voice (default `hi-IN-KunalNeural`) |
 | `AZURE_VOICELIVE_STT` | Speech recognition model inside Voice Live (default `mai-transcribe-2`) |
 | `AZURE_SPEECH_REGION` | Region for one-shot speech when no endpoint is set (the Voice Live endpoint is used when present) |
@@ -134,7 +134,6 @@ Copy `.env.example` to `.env` and fill in what you need. Every variable is optio
 | **Keyless** | Nothing | Browser speech recognition; a day's work goes to an on-screen confirmation, and requests (complaint, pending amount, PDF, labour card, help, contractor) are understood by keyword |
 | **One-shot Azure** | `AZURE_SPEECH_KEY` + an endpoint or `AZURE_SPEECH_REGION` | MAI-Transcribe-2 listening (any browser) and the Azure Hindi voice for every read-aloud button |
 | **Voice Live** | `AZURE_SPEECH_KEY` + `AZURE_VOICELIVE_ENDPOINT` | Full voice-to-voice conversation over a WebSocket; the agent fills forms and calls tools |
-| **Turn-by-turn agent** | Same as Voice Live, on hosts without WebSockets (Vercel) | Chrome listens, the same agent replies in its own voice through `/api/agent`, with the same tools |
 
 Keys are read only by the server. The browser talks to `/api/*` and never sees them.
 
@@ -148,7 +147,7 @@ Keys are read only by the server. The browser talks to `/api/*` and never sees t
    │                     (instructions + tools set server-side)
    │ ◄── voice reply, transcript, tool calls (save_entry, make_pdf, fill_complaint_form, ...)
    ▼
- Rule-based parser checks numbers ─► SHA-256 hash chain (IndexedDB)
+ App checks the record (read back, numbers in range) ─► SHA-256 hash chain (IndexedDB)
         │
         ▼
  /api/anchor ─► server re-hashes, stores, returns HMAC receipt + server time
@@ -165,9 +164,9 @@ Keys are read only by the server. The browser talks to `/api/*` and never sees t
 ```
 ├── server.js              Production server: static files + /api/*
 ├── api/gawah.js           Vercel function: same /api, ledger in a private Vercel Blob
+├── api/live.js            Vercel function holding the /api/live WebSocket
 ├── server/
 │   ├── live.js            WebSocket relay to Azure Voice Live, agent tools
-│   ├── agent.js           Same agent turn by turn over HTTP (hosts without WebSockets)
 │   ├── ledger.js          Entry anchoring, receipts, crew data, contractor requests, erasure
 │   └── azure.js           One-shot speech fallback and /api/health
 ├── src/
@@ -192,7 +191,7 @@ npm run build
 
 | Service | Used for | If it becomes costly or unavailable |
 |---|---|---|
-| Azure Voice Live (gpt-4.1-mini, MAI-Transcribe-2, Azure neural Hindi voice) | Voice conversation and form filling | Falls back to browser speech; records, PDFs and forms keep working |
+| Azure Voice Live (gpt-realtime-2.1, MAI-Transcribe-2, Azure neural Hindi voice) | Voice conversation and form filling | Falls back to browser speech; records, PDFs and forms keep working |
 | Browser Web Speech API | Keyless speech recognition and read-aloud | Text input with sample sentences |
 | India Labourline (1800-833-9020) | Free mediation for unpaid wages | Complaint form also addresses the Labour Department |
 

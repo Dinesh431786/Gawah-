@@ -1,4 +1,3 @@
-import { SHOW_ONLY } from "./agent";
 import { sha256 } from "./chain";
 import type { Lang } from "./i18n";
 
@@ -34,6 +33,11 @@ const toBase64 = (bytes: Uint8Array) => {
 
 const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
+/** Tools that only put something on screen; a reply that also spoke needs no follow-up. */
+const SHOW_ONLY = new Set(["show_record"]);
+/** Times a dropped connection is reopened before the talk ends; any finished reply resets the count. */
+const RECONNECTS = 2;
+
 /** Voice-to-voice session with Azure Voice Live through the app's /api/live relay. */
 export async function startLive(params: { name: string; site: string; today: string; lang: Lang }, cb: Callbacks) {
   const url = new URL(`api/live?${new URLSearchParams(params)}`, location.href);
@@ -43,23 +47,25 @@ export async function startLive(params: { name: string; site: string; today: str
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
   const ctx = new AudioContext({ sampleRate: RATE });
-  const ws = new WebSocket(url);
   const captured: Int16Array[] = [];
   const userLines: string[] = [];
+  // what was said so far, replayed into a new connection if the old one drops
+  const history: { role: "user" | "assistant"; text: string }[] = [];
   const playing = new Set<AudioBufferSourceNode>();
+  let ws: WebSocket;
   let playAt = 0;
   let partial = "";
   let closed = false;
+  let drops = 0;
   // Azure allows one response at a time; a reply requested mid-response waits for response.done.
   let responding = false;
   let replyQueued = false;
   let spoke = false;
+  const send = (msg: object) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
   const requestReply = () => {
     if (responding) replyQueued = true;
     else send({ type: "response.create" });
   };
-
-  const send = (msg: object) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
 
   const source = ctx.createMediaStreamSource(stream);
   const mic = ctx.createScriptProcessor(2048, 1, 1);
@@ -130,10 +136,7 @@ export async function startLive(params: { name: string; site: string; today: str
     cb.onState("closed");
   }
 
-  ws.onopen = () => cb.onState("listening");
-  ws.onerror = () => cb.onState("error");
-  ws.onclose = () => stop();
-  ws.onmessage = (e) => {
+  function onMessage(e: MessageEvent) {
     const msg = JSON.parse(e.data as string);
     switch (msg.type) {
       case "response.audio.delta":
@@ -144,14 +147,21 @@ export async function startLive(params: { name: string; site: string; today: str
         stopPlayback();
         cb.onState("listening");
         break;
+      case "input_audio_buffer.speech_stopped":
+        cb.onState("thinking");
+        break;
       case "conversation.item.input_audio_transcription.completed":
         if (msg.transcript?.trim()) {
           userLines.push(msg.transcript.trim());
+          history.push({ role: "user", text: msg.transcript.trim() });
           cb.onUser(msg.transcript.trim());
         }
         break;
       case "response.audio_transcript.done":
-        if (msg.transcript?.trim()) cb.onAgent(msg.transcript.trim(), true);
+        if (msg.transcript?.trim()) {
+          history.push({ role: "assistant", text: msg.transcript.trim() });
+          cb.onAgent(msg.transcript.trim(), true);
+        }
         partial = "";
         break;
       case "response.created":
@@ -165,6 +175,7 @@ export async function startLive(params: { name: string; site: string; today: str
         break;
       case "response.done":
         responding = false;
+        drops = 0;
         if (replyQueued) {
           replyQueued = false;
           send({ type: "response.create" });
@@ -177,8 +188,34 @@ export async function startLive(params: { name: string; site: string; today: str
         console.warn("Gawah voice live:", msg.error);
         break;
     }
-  };
+  }
+
+  /** Opens the relay; a resumed connection replays the talk so far instead of greeting again. */
+  function connect(resume: boolean) {
+    if (resume) url.searchParams.set("resume", "1");
+    ws = new WebSocket(url);
+    responding = replyQueued = false;
+    ws.onmessage = onMessage;
+    ws.onopen = () => {
+      cb.onState("listening");
+      if (!resume) return;
+      for (const h of history) {
+        send({ type: "conversation.item.create", item: { type: "message", role: h.role, content: [{ type: h.role === "user" ? "input_text" : "text", text: h.text }] } });
+      }
+      // the worker spoke last, so Gawah still owes a reply
+      if (history.at(-1)?.role === "user") requestReply();
+    };
+    ws.onclose = () => {
+      if (closed) return;
+      if (!history.length || drops >= RECONNECTS) return stop();
+      drops++;
+      stopPlayback();
+      cb.onState("connecting");
+      connect(true);
+    };
+  }
 
   cb.onState("connecting");
+  connect(false);
   return { stop };
 }

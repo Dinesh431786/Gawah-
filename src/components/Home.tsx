@@ -1,6 +1,5 @@
 import { ArrowDown, CheckCircle2, MessageCircle, Mic, Phone, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { agentTurn, playReply, SHOW_ONLY, type AgentItem } from "../lib/agent";
 import { sha256, type Entry } from "../lib/chain";
 import { HELPLINE } from "../lib/helpline";
 import { LABOUR_CARD_DAYS, labourDays, totals } from "../lib/hisaab";
@@ -10,7 +9,7 @@ import { startLive, type LiveState, type SaveArgs } from "../lib/live";
 import type { ComplaintDetails } from "./ComplaintForm";
 import type { LabourCardDetails } from "./LabourCardForm";
 import { isoDay, parse, type WorkType } from "../lib/parse";
-import { agentReady, azureReady, canListen, hear, hush, liveReady, say } from "../lib/speech";
+import { azureReady, canListen, hear, hush, liveReady, say } from "../lib/speech";
 import type { Draft } from "./Confirm";
 import { Talk, type TalkView } from "./Talk";
 
@@ -218,90 +217,6 @@ export function Home(props: Props) {
     }
   }
 
-  /** The same agent turn by turn over HTTP (hosts without WebSockets): the browser listens, Gawah replies in its own voice. */
-  async function turnTalk() {
-    recentSaid.current = [];
-    setError("");
-    setView({ ...EMPTY_VIEW, state: "thinking" });
-    const where = locate();
-    const items: AgentItem[] = [];
-    const heard: string[] = [];
-    let audioHash: string | null = null;
-    let stopped = false;
-    let current: { stop: () => void } | null = null;
-    session.current = { stop: () => { stopped = true; current?.stop(); } };
-
-    const respond = async () => {
-      // a reply may call tools; their results go back to the agent until it simply speaks
-      for (let round = 0; round < 4 && !stopped; round++) {
-        setState("thinking");
-        const r = await agentTurn(items, { name: agentName, site, today, lang });
-        if (stopped) return;
-        if (r.text) {
-          items.push({ type: "message", role: "assistant", text: r.text });
-          addLine("gawah", r.text);
-        }
-        if (r.audio) {
-          setState("speaking");
-          const playing = playReply(r.audio);
-          current = playing;
-          await playing.done;
-          current = null;
-        }
-        if (!r.calls.length) return;
-        let shownOnly = Boolean(r.text);
-        for (const c of r.calls) {
-          let output: Record<string, unknown>;
-          try {
-            output = { ok: true, ...(await runTool(c.name, JSON.parse(c.arguments || "{}"), heard.join(" "), audioHash, where)) };
-          } catch (err) {
-            output = { ok: false, error: (err as Error).message };
-          }
-          if (!SHOW_ONLY.has(c.name) || !output.ok) shownOnly = false;
-          items.push({ type: "function_call", call_id: c.call_id, name: c.name, arguments: c.arguments });
-          items.push({ type: "function_call_output", call_id: c.call_id, output: JSON.stringify(output) });
-        }
-        if (shownOnly) return;
-      }
-    };
-
-    try {
-      await respond();
-      let silent = 0;
-      while (!stopped && silent < 2) {
-        setState("listening");
-        const listening = await hear(lang);
-        current = listening;
-        const { text, audio } = await listening.done;
-        current = null;
-        if (stopped) break;
-        if (!text) {
-          silent++;
-          continue;
-        }
-        silent = 0;
-        if (audio) audioHash = await sha256(await audio.arrayBuffer());
-        heard.push(text);
-        addLine("worker", text);
-        items.push({ type: "message", role: "user", text });
-        await respond();
-      }
-      if (!stopped) {
-        // nothing heard twice: say so and go back home
-        session.current = null;
-        setView(null);
-        setError(t.notHeard);
-        void say(t.notHeard, lang);
-      }
-    } catch (err) {
-      console.warn("Gawah: talk ended", err);
-      if (!stopped) {
-        setView(null);
-        setError(t.notHeard);
-      }
-    }
-  }
-
   function endTalk() {
     session.current?.stop();
     session.current = null;
@@ -346,9 +261,8 @@ export function Home(props: Props) {
     hush();
     // decided on every tap: a screen that has just opened must never fall back to the no-key parser while a key is set
     starting.current = true;
-    const [azure, liveOn, agentOn] = await Promise.all([azureReady(), liveReady(), agentReady()]).finally(() => { starting.current = false; });
+    const liveOn = await liveReady().finally(() => { starting.current = false; });
     if (liveOn) return talk();
-    if (agentOn && (azure || canListen)) return turnTalk();
     setError("");
     try {
       const s = await hear(lang);
