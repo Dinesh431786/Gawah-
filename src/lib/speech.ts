@@ -88,7 +88,8 @@ async function recordClip(): Promise<{ stop: () => Promise<Blob | null> } | null
 export async function hear(lang: Lang, { maxMs = 20000, keepAudio = true } = {}): Promise<Session> {
   if (await azureReady()) {
     const rec = await recordWav(maxMs);
-    const done = rec.done.then(async (wav) => {
+    const done = rec.done.then(async (wav): Promise<Heard> => {
+      if (!wav) return { text: "", audio: null };
       const res = await fetch("api/stt", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav });
       if (!res.ok) {
         azureFailed(res.status);

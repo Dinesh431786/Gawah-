@@ -20,7 +20,7 @@ function encodeWav(chunks: Float32Array[], rate: number): Blob {
   return new Blob([view], { type: "audio/wav" });
 }
 
-/** Records 16 kHz mono WAV; stops after a pause once speech was heard, after 8 s with no speech, or at maxMs. */
+/** Records 16 kHz mono WAV; stops after a pause once speech was heard, after 8 s with no speech, or at maxMs. wav is null when no speech was heard. */
 export async function recordWav(maxMs: number, silenceMs = 1600) {
   // Gawah never speaks while listening, so no echo cancelling: on Android it switches the phone to call audio
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
@@ -31,8 +31,8 @@ export async function recordWav(maxMs: number, silenceMs = 1600) {
   const chunks: Float32Array[] = [];
   const started = performance.now();
   let quietSince = started, heard = false, stopped = false;
-  let resolve!: (wav: Blob) => void;
-  const done = new Promise<Blob>((r) => { resolve = r; });
+  let resolve!: (wav: Blob | null) => void;
+  const done = new Promise<Blob | null>((r) => { resolve = r; });
 
   const stop = () => {
     if (stopped) return;
@@ -42,7 +42,8 @@ export async function recordWav(maxMs: number, silenceMs = 1600) {
     source.disconnect();
     stream.getTracks().forEach((t) => t.stop());
     void ctx.close();
-    resolve(encodeWav(chunks, ctx.sampleRate));
+    // noise alone makes the transcriber invent words, so nothing is sent unless speech was heard
+    resolve(heard ? encodeWav(chunks, ctx.sampleRate) : null);
   };
 
   node.onaudioprocess = (e) => {
@@ -51,7 +52,7 @@ export async function recordWav(maxMs: number, silenceMs = 1600) {
     let sum = 0;
     for (const x of data) sum += x * x;
     const now = performance.now();
-    if (Math.sqrt(sum / data.length) > 0.02) { heard = true; quietSince = now; }
+    if (Math.sqrt(sum / data.length) > 0.012) { heard = true; quietSince = now; }
     if ((heard && now - quietSince > silenceMs) || (!heard && now - started > 8000) || now - started > maxMs) stop();
   };
   source.connect(node);
