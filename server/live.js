@@ -243,20 +243,20 @@ function tooMany(req) {
   return hits.length > SESSIONS_PER_MINUTE;
 }
 
+/** Turns a socket connection away; the caller may already be gone, which must not take the server down. */
+function refuse(socket, status) {
+  socket.on("error", () => {});
+  socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
+}
+
 export function attachLive(httpServer, env) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
   httpServer.on("upgrade", (req, socket, head) => {
     const url = new URL(req.url, "http://localhost");
-    if (url.pathname !== "/api/live") return;
+    if (url.pathname !== "/api/live") return refuse(socket, "404 Not Found");
     const cfg = liveConfig(env);
-    if (!cfg) {
-      socket.end("HTTP/1.1 503 Service Unavailable\r\n\r\n");
-      return;
-    }
-    if (tooMany(req)) {
-      socket.end("HTTP/1.1 429 Too Many Requests\r\n\r\n");
-      return;
-    }
+    if (!cfg) return refuse(socket, "503 Service Unavailable");
+    if (tooMany(req)) return refuse(socket, "429 Too Many Requests");
     wss.handleUpgrade(req, socket, head, (browser) => relay(browser, cfg, url.searchParams));
   });
 }
